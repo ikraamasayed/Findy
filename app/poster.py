@@ -82,8 +82,9 @@ def render_poster(
     qr_box = int(360 * scale)
     qr = _qr_image(case_url, qr_box)
     canvas.paste(qr, (width - qr_box - margin, height - qr_box - margin))
+    # The label sits at the bottom-left, so it never overlaps the text block above.
     draw.text(
-        (margin, height - qr_box - margin),
+        (margin, height - margin - int(50 * scale)),
         "Scan to see the case",
         font=_font(int(44 * scale)),
         fill=INK,
