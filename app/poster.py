@@ -1,0 +1,94 @@
+"""Make the printable / shareable poster for a case.
+
+Two sizes:
+- "whatsapp": 1080 x 1920, a phone status (9:16)
+- "print":    2480 x 3508, A4 at 300 dpi, for a building noticeboard
+
+Public data only: the name, the area, the case code and the case link.
+Never the exact location or the contact token.
+"""
+
+from io import BytesIO
+
+import qrcode
+from PIL import Image, ImageDraw, ImageFont, ImageOps
+
+SIZES = {"whatsapp": (1080, 1920), "print": (2480, 3508)}
+PAPER = (250, 249, 245)      # warm off-white background
+INK = (20, 20, 19)           # near-black text
+CORAL = (201, 100, 66)       # "still missing" colour (see design notes)
+PHOTO_PLACEHOLDER = (244, 228, 220)
+
+
+def _font(px: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
+    """A readable font at a given pixel size. Falls back to Pillow's default."""
+    for name in ("arial.ttf", "DejaVuSans.ttf"):
+        try:
+            return ImageFont.truetype(name, px)
+        except OSError:
+            continue
+    return ImageFont.load_default(size=px)
+
+
+def _qr_image(url: str, box: int) -> Image.Image:
+    qr = qrcode.make(url).get_image().convert("RGB")
+    return qr.resize((box, box))
+
+
+def render_poster(
+    name: str,
+    area: str,
+    case_code: str,
+    case_url: str,
+    photo_bytes: bytes | None = None,
+    size: str = "whatsapp",
+) -> bytes:
+    """Return the poster as PNG bytes. Raises KeyError for an unknown size."""
+    width, height = SIZES[size]
+    scale = width / 1080  # all sizes are drawn from the 1080-wide design
+
+    canvas = Image.new("RGB", (width, height), PAPER)
+    draw = ImageDraw.Draw(canvas)
+
+    # Photo: top 60% of the poster, cropped to fill.
+    photo_h = int(height * 0.6)
+    if photo_bytes:
+        photo = Image.open(BytesIO(photo_bytes)).convert("RGB")
+        photo = ImageOps.fit(photo, (width, photo_h))
+    else:
+        photo = Image.new("RGB", (width, photo_h), PHOTO_PLACEHOLDER)
+    canvas.paste(photo, (0, 0))
+
+    margin = int(60 * scale)
+    y = photo_h + margin
+
+    # Status banner: still missing is coral.
+    banner_font = _font(int(56 * scale))
+    draw.text((margin, y), "MISSING", font=banner_font, fill=CORAL)
+    y += int(90 * scale)
+
+    # Name: big. Shortened so it always fits on one line.
+    name_text = name if len(name) <= 28 else name[:27] + "…"
+    draw.text((margin, y), name_text, font=_font(int(120 * scale)), fill=INK)
+    y += int(150 * scale)
+
+    # Area and case code: small.
+    small = _font(int(48 * scale))
+    draw.text((margin, y), f"Last seen in {area}", font=small, fill=INK)
+    y += int(70 * scale)
+    draw.text((margin, y), f"Case code: {case_code}", font=small, fill=INK)
+
+    # QR to the case page, bottom right.
+    qr_box = int(360 * scale)
+    qr = _qr_image(case_url, qr_box)
+    canvas.paste(qr, (width - qr_box - margin, height - qr_box - margin))
+    draw.text(
+        (margin, height - qr_box - margin),
+        "Scan to see the case",
+        font=_font(int(44 * scale)),
+        fill=INK,
+    )
+
+    out = BytesIO()
+    canvas.save(out, format="PNG", optimize=True)
+    return out.getvalue()
