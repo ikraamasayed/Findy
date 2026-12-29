@@ -19,13 +19,13 @@ SYNONYMS = {
     "narangi": "orange", "orange": "orange",
     "pila": "yellow", "peela": "yellow", "yellow": "yellow",
     "hara": "green", "green": "green",
-    "pandhra": "white", "सफेद": "white", "काली": "black", "पांढरा": "white",
+    "pandhra": "white", "pandhri": "white", "सफेद": "white", "काली": "black", "पांढरा": "white",
     "neela": "blue", "blue": "blue",
     # animals
     "billi": "cat", "billee": "cat", "bili": "cat", "kitty": "cat", "kitten": "cat", "cat": "cat",
     "manjar": "cat", "मांजर": "cat", "बिल्ली": "cat",
     "kutta": "dog", "kutra": "dog", "कुत्ता": "dog", "कुत्रा": "dog",
-    "kutti": "dog", "puppy": "dog", "pup": "dog", "dog": "dog",
+    "kutti": "dog", "kutri": "dog", "puppy": "dog", "pup": "dog", "dog": "dog",
     "khargosh": "rabbit", "rabbit": "rabbit",
     "tota": "parrot", "parrot": "parrot",
 }

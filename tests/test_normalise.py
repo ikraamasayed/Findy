@@ -64,3 +64,14 @@ def test_additional_hindi_and_marathi_synonyms_are_mapped(word, expected):
 
 def test_kali_and_hari_are_not_mapped_as_colours():
     assert normalise("kali hari") == "hari kali"
+
+
+@pytest.mark.parametrize(
+    ("word", "expected"),
+    [
+        ("kutri", "dog"),
+        ("pandhri", "white"),
+    ],
+)
+def test_mumbaikar_slang_is_mapped(word, expected):
+    assert normalise(word) == expected
