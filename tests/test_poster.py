@@ -1,8 +1,8 @@
 from io import BytesIO
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
-from app.poster import SIZES, render_poster
+from app.poster import SIZES, _fit_name, _font, render_poster
 
 
 def _sample_photo() -> bytes:
@@ -25,6 +25,44 @@ def test_print_poster_is_a4_at_300dpi():
 def test_long_name_is_shortened_not_crashed():
     data = render_poster("A" * 200, "Juhu", "JUH-001", "https://example.test/c/2", None, "whatsapp")
     assert len(data) > 0
+
+
+def test_name_shrinks_to_measured_width_before_ellipsis():
+    name = "W" * 20
+    fitted, font = _fit_name(name, max_width=960, max_font_size=120, min_font_size=48)
+
+    assert fitted == name
+    assert font.size < 120
+    assert font.getlength(fitted) <= 960
+
+
+def test_name_uses_ellipsis_at_the_smallest_size_only_if_still_too_wide():
+    fitted, font = _fit_name("W" * 200, max_width=960, max_font_size=120, min_font_size=48)
+
+    assert font.size == 48
+    assert fitted.endswith("…")
+    assert font.getlength(fitted) <= 960
+
+
+def test_exif_orientation_six_rotates_photo_before_poster_crop():
+    photo = Image.new("RGB", (400, 200))
+    draw = ImageDraw.Draw(photo)
+    draw.rectangle((0, 0, 199, 199), fill=(255, 0, 0))
+    draw.rectangle((200, 0, 399, 199), fill=(0, 0, 255))
+    exif = photo.getexif()
+    exif[274] = 6
+    photo_bytes = BytesIO()
+    photo.save(photo_bytes, format="JPEG", quality=100, subsampling=0, exif=exif)
+
+    poster = Image.open(
+        BytesIO(render_poster("Billu", "Bandra", "BIL-042", "https://example.test", photo_bytes.getvalue()))
+    )
+    photo_height = int(SIZES["whatsapp"][1] * 0.6)
+    top = poster.getpixel((SIZES["whatsapp"][0] // 2, photo_height // 4))
+    bottom = poster.getpixel((SIZES["whatsapp"][0] // 2, photo_height * 3 // 4))
+
+    assert top[0] > top[2] * 2
+    assert bottom[2] > bottom[0] * 2
 
 
 def test_unknown_size_is_refused():

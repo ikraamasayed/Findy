@@ -1,3 +1,5 @@
+import pytest
+
 from app.normalise import normalise, normalise_case, query_terms
 
 
@@ -32,3 +34,33 @@ def test_punctuation_and_case_are_ignored():
 
 def test_empty_text_gives_empty_value():
     assert normalise("") == ""
+
+
+@pytest.mark.parametrize(
+    ("word", "expected"),
+    [
+        ("kaali", "black"),
+        ("safeed", "white"),
+        ("billee", "cat"),
+        ("manjar", "cat"),
+        ("kutra", "dog"),
+        ("pandhra", "white"),
+    ],
+)
+def test_additional_hindi_and_marathi_synonyms_are_mapped(word, expected):
+    assert normalise(word) == expected
+
+
+def test_kali_and_hari_are_not_mapped_as_colours():
+    assert normalise("kali hari") == "hari kali"
+
+
+@pytest.mark.parametrize(
+    ("word", "expected"),
+    [
+        ("kutri", "dog"),
+        ("pandhri", "white"),
+    ],
+)
+def test_mumbaikar_slang_is_mapped(word, expected):
+    assert normalise(word) == expected
