@@ -99,3 +99,39 @@ that knows Mumbai is UTC+5:30.
 **What is still not built, on purpose:** rate limiting, a moderation queue, an
 alert when a sighting lands near a case, video, and the missing-persons side.
 Each is a stage in the plan, not an oversight.
+
+## Stage three: attributes, and who is allowed to believe them
+
+**A fixed vocabulary, not a caption.** The obvious build is "ask a model to
+describe the pet and store the sentence". Rejected: a sentence cannot be
+filtered, counted or corrected field by field, and a model that writes "a little
+anxious" has given the owner nothing to confirm. Instead there are named fields
+with short lists of values, so `eyes=blue` is a row that search can find and the
+owner can change with one tap.
+
+**Every field says how far a photo can be trusted for it.** Eye, nose and coat
+colour are marked reliable; chipped ears, body condition and tail are marked
+uncertain, and the owner's page says so next to them. That is the difference
+between a tool and a confident liar.
+
+**The extractor that runs is the boring one.** Pillow colour counting: no key, no
+network, milliseconds, and it fits in the free instance's 512 MB. It reads coat
+colour and markings and refuses to guess the rest. Rejected for now: CLIP
+zero-shot (right shape, but torch plus weights does not fit beside the app on
+this box) and a hosted VLM (needs a key). Both are one function away, and
+`extract.py` is written so either can replace it.
+
+**Proposals are stored unconfirmed, and confirmation is the only gate.** The
+model's guess and the owner's answer live in the same table, distinguished by
+`source` and `confirmed`. Search, the public page and the photo shortlist all read
+only `confirmed=True`. A wrong guess costs the owner one dropdown, not a stranger
+being told the wrong animal was found.
+
+**Confirmed attributes are folded into the normalised search text.** So "blue
+eyes" finds the case through the same box as "safed billi", instead of a second
+search path that drifts out of step. A structured filter (`?attribute=eyes:blue`)
+exists as well, for the shortlist and for later facets.
+
+**People and objects have profiles defined but no pages.** The schema carries
+them so it does not have to change later; the UI for a missing person is
+deliberately not built, for the legal and trust reasons in the plan document.

@@ -19,6 +19,10 @@ Live: https://findy-shhg.onrender.com
   sees the sighting and the finder's phone number; the public page never does.
 - **A found-photo shortlist.** Upload a photo of a pet you found and get the ten
   closest open cases, ranked, with a closeness figure.
+- **Attributes read off the photo**, not just "cat": coat colour, second colour,
+  markings, eye colour, nose colour, ears, body condition, tail, collar. The
+  extractor proposes them, the owner confirms or corrects them on their private
+  page, and only confirmed attributes appear on the public page or in search.
 - **A private owner page** at `/c/<token>` with the share links, the poster, every
   sighting, and a button to mark the pet reunited.
 
@@ -46,6 +50,37 @@ cameras, which is not a phone photo at night in Mumbai. The product claim is
 To move it up a level, replace `photos.signature()` with a CLIP or SigLIP image
 embedding. Nothing else changes: the same string goes in the same column and
 `distance()` still ranks.
+
+## How the attributes are read, and what that costs
+
+`app/attributes.py` is the vocabulary: named fields with a short list of values,
+each marked reliable or uncertain. `app/extract.py` fills them, two ways:
+
+- **The default, and the one running on the live site: `extract_local`.** Pillow
+  only. It counts how much of the photo is each named colour and what the second
+  colour is doing, so it gets coat colour, second colour and "has patches". It
+  runs in milliseconds, needs no key, no network and no memory worth counting,
+  which matters because the free instance is 512 MB in total. It is honest about
+  its own limits: it never proposes eye colour, ear condition or body condition,
+  because a colour count cannot see them.
+- **The one that can: `extract_with_model`.** A vision model over NVIDIA NIM,
+  used only when `NVIDIA_API_KEY` is set. It asks for the same fields as JSON and
+  keeps only values in the vocabulary, so a hallucinated answer is dropped
+  instead of stored. It is off by default because the free tier needs a key.
+
+Why not CLIP zero-shot, which is the obvious free choice: it is the right shape
+(the prompts score the fields directly, no prose to parse) but it is not small
+enough to run beside the app on a 512 MB instance with torch behind it. It is the
+next step the moment the app moves to a bigger box or the inference moves to its
+own service; `extract.py` is one function, so that swap touches nothing else.
+
+Whichever one runs, the rule is the same and it is the point: **a machine never
+writes an attribute into the database as truth.** It writes a proposal with a
+confidence and its source. The owner confirms, corrects or clears each field on
+their private page, and only a confirmed row is public or searchable. That is why
+the schema marks chipped ears and body condition as unreliable: those are the
+ones a photo hides, so the page says "this is the kind of detail a photo often
+hides" next to them.
 
 ## Run it locally
 

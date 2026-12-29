@@ -10,7 +10,10 @@ from datetime import datetime, timedelta
 from sqlmodel import Session, select
 
 from app import areas, clock, photos
+from app.extract import extract_local as photos_local
 from app.config import MATCH_DAYS
+from app.attribute_models import CaseAttribute
+from app.attributes import Proposal, clean_value, fields_for
 from app.models import Case, Sighting
 from app.normalise import normalise_case, query_terms
 
@@ -100,9 +103,10 @@ def search_cases(
     species: str = "",
     area: str = "",
     status: str = "missing",
+    attribute: str = "",
     limit: int = 60,
 ) -> list[Case]:
-    """The board's search: words, species, area, and missing-or-reunited."""
+    """The board's search: words, species, area, missing-or-reunited, attribute."""
     statement = select(Case)
     if status in STATUSES:
         statement = statement.where(Case.status == status)
@@ -112,6 +116,14 @@ def search_cases(
         statement = statement.where(Case.area == area)
     for term in query_terms(q):
         statement = statement.where(Case.description_normalised.like(f"% {term} %"))
+    if attribute:
+        name, _, value = attribute.partition(":")
+        matched = select(CaseAttribute.case_id).where(
+            CaseAttribute.confirmed == True,  # noqa: E712 - SQL, not Python
+            CaseAttribute.name == name,
+            CaseAttribute.value == value,
+        )
+        statement = statement.where(Case.id.in_(matched))
     statement = statement.order_by(Case.created_at.desc()).limit(limit)
     return list(session.exec(statement).all())
 
@@ -179,6 +191,10 @@ def similar_cases(
     statement = select(Case).where(Case.status == "missing", Case.created_at >= since)
     if species in SPECIES:
         statement = statement.where(Case.species == species)
+    # What the found photo itself says, so a confirmed "white coat" on a case
+    # can pull it up the list even when the photos look different.
+    seen = {p.name: p.value for p in photos_local(photo_bytes)}
+
     scored: list[tuple[float, Case]] = []
     for case in session.exec(statement).all():
         if not case.photo_signature:
@@ -186,6 +202,123 @@ def similar_cases(
         score = photos.distance(signature, case.photo_signature)
         if area and case.area != area:
             score += 0.12
-        scored.append((score, case))
+        for row in attributes_for(session, case, confirmed=True):
+            if seen.get(row.name) and seen[row.name] == row.value:
+                score -= 0.03
+        scored.append((max(0.0, score), case))
     scored.sort(key=lambda pair: pair[0])
     return scored[:limit]
+
+
+def save_proposals(session: Session, case: Case, proposals: list[Proposal]) -> None:
+    """Store what the extractor read, unconfirmed. Never as truth."""
+    for proposal in proposals:
+        value = clean_value("animal", proposal.name, proposal.value)
+        if not value:
+            continue
+        exists = session.exec(
+            select(CaseAttribute).where(
+                CaseAttribute.case_id == case.id,
+                CaseAttribute.name == proposal.name,
+                CaseAttribute.value == value,
+            )
+        ).first()
+        if exists:
+            continue
+        session.add(
+            CaseAttribute(
+                case_id=case.id or 0,
+                name=proposal.name,
+                value=value,
+                confidence=proposal.confidence,
+                source=proposal.source,
+                confirmed=False,
+            )
+        )
+    session.commit()
+
+
+def attributes_for(session: Session, case: Case, *, confirmed: bool | None = None):
+    statement = select(CaseAttribute).where(CaseAttribute.case_id == case.id)
+    if confirmed is not None:
+        statement = statement.where(CaseAttribute.confirmed == confirmed)
+    return list(session.exec(statement.order_by(CaseAttribute.name)).all())
+
+
+def confirm_attributes(session: Session, case: Case, answers: dict[str, str]) -> Case:
+    """Apply the owner's answers: keep, correct, or clear each attribute.
+
+    `answers` maps a field name to the value the owner chose, or "" to drop it.
+    Corrections reuse the proposal row and mark it confirmed, so the record
+    keeps what the machine said next to what the person decided.
+    """
+    allowed = {field.name for field in fields_for("animal")}
+    for name, value in answers.items():
+        if name not in allowed:
+            continue
+        cleaned = clean_value("animal", name, value)
+        rows = [
+            row
+            for row in attributes_for(session, case)
+            if row.name == name
+        ]
+        for row in rows:
+            session.delete(row)
+        if cleaned:
+            session.add(
+                CaseAttribute(
+                    case_id=case.id or 0,
+                    name=name,
+                    value=cleaned,
+                    confidence=1.0,
+                    source="owner",
+                    confirmed=True,
+                )
+            )
+    session.commit()
+    _rebuild_search_text(session, case)
+    return case
+
+
+def _rebuild_search_text(session: Session, case: Case) -> None:
+    """Fold confirmed attribute words into the searchable text.
+
+    That is what makes "blue eyes" or "fat" find the case with the normal
+    search box, without a second search path to keep in step.
+    """
+    fields = {field.name: field for field in fields_for("animal")}
+    words = []
+    for row in attributes_for(session, case, confirmed=True):
+        if row.value == "none":
+            continue
+        words.append(row.value.replace("_", " "))
+        field = fields.get(row.name)
+        if field is not None:
+            # The label and the field name too, so "blue eyes" and "chipped
+            # ears" find it, not only the bare value.
+            words.append(field.label)
+        words.append(row.name.replace("_", " "))
+    base = normalise_case(case.name, f"{case.description} {case.colour} {case.pattern}", case.species)
+    case.description_normalised = _searchable(f"{base} {' '.join(words)}")
+    session.add(case)
+    session.commit()
+
+
+def search_by_attribute(session: Session, name: str, value: str, limit: int = 60):
+    rows = session.exec(
+        select(CaseAttribute).where(
+            CaseAttribute.confirmed == True,  # noqa: E712 - SQL, not Python
+            CaseAttribute.name == name,
+            CaseAttribute.value == value,
+        )
+    ).all()
+    ids = [row.case_id for row in rows]
+    if not ids:
+        return []
+    statement = (
+        select(Case)
+        .where(Case.id.in_(ids), Case.status == "missing")
+        .order_by(Case.created_at.desc())
+        .limit(limit)
+    )
+    return list(session.exec(statement).all())

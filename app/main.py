@@ -22,9 +22,10 @@ from fastapi.templating import Jinja2Templates
 from PIL import UnidentifiedImageError
 from sqlmodel import Session
 
-from app import areas, board, clock, photos
+from app import areas, attribute_models, board, clock, extract, photos  # noqa: F401
 from app.config import BASE_URL, PHOTO_MAX_BYTES, PROJECT_DIR
 from app.db import create_db_and_tables, get_session
+from app.attributes import fields_for
 from app.models import Case
 from app.poster import SIZES, render_poster
 
@@ -92,10 +93,11 @@ def index(
     species: str = "",
     area: str = "",
     status: str = "missing",
+    attribute: str = "",
     session: Session = Depends(get_session),
 ):
     cases = board.search_cases(
-        session, q=q, species=species, area=area, status=status
+        session, q=q, species=species, area=area, status=status, attribute=attribute
     )
     return templates.TemplateResponse(
         request,
@@ -108,6 +110,7 @@ def index(
             "status": status,
             "areas": areas.AREAS,
             "species_list": board.SPECIES,
+            "attribute": attribute,
         },
     )
 
@@ -201,8 +204,14 @@ def create_case(
         photo_bytes=photo_bytes,
         last_seen_at=seen_at,
     )
-    # Straight to the private page, because that is where the share links and
-    # the poster are. Losing that link means losing the case.
+    # Read what we can off the photo, and store it as a suggestion. The owner
+    # confirms it on the private page; until then it is searchable by nobody.
+    if photo_bytes:
+        proposals, _used_model = extract.extract(photo_bytes)
+        board.save_proposals(session, case, proposals)
+
+    # Straight to the private page, because that is where the share links, the
+    # poster and the attribute check are. Losing that link means losing the case.
     return RedirectResponse(f"/c/{case.contact_token}", status_code=303)
 
 
@@ -224,6 +233,8 @@ def case_page(
             "areas": areas.AREAS,
             "posted": bool(posted),
             "sighting_count": len(board.sightings_for(session, case)),
+            "attributes": board.attributes_for(session, case, confirmed=True),
+            "fields_by_name": {field.name: field for field in fields_for("animal")},
         },
     )
 
@@ -312,6 +323,9 @@ def owner_page(
             "case": case,
             "sightings": board.sightings_for(session, case),
             "base_url": BASE_URL,
+            "attributes": board.attributes_for(session, case),
+            "proposed": {row.name: row for row in board.attributes_for(session, case)},
+            "fields": fields_for("animal"),
         },
     )
 
@@ -327,6 +341,22 @@ def owner_status(
         raise HTTPException(status_code=404, detail="This private link is not valid")
     board.mark_reunited(session, case, reunited=status == "reunited")
     return RedirectResponse(f"/c/{token}", status_code=303)
+
+
+@app.post("/c/{token}/attributes")
+async def owner_attributes(token: str, request: Request, session: Session = Depends(get_session)):
+    """The owner keeps, corrects or clears each proposed attribute."""
+    case = board.get_by_token(session, token)
+    if case is None:
+        raise HTTPException(status_code=404, detail="This private link is not valid")
+    form = await request.form()
+    answers = {
+        field.name: str(form.get(field.name, "") or "")
+        for field in fields_for("animal")
+        if field.name in form
+    }
+    board.confirm_attributes(session, case, answers)
+    return RedirectResponse(f"/c/{token}#attributes", status_code=303)
 
 
 @app.get("/found", response_class=HTMLResponse)

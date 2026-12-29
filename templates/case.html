@@ -29,6 +29,16 @@
 
     {% if case.description %}<p class="description">{{ case.description }}</p>{% endif %}
 
+    {% if attributes %}
+    <ul class="chips">
+      {% for row in attributes %}
+        {% set field = fields_by_name.get(row.name) %}
+        <li><span>{{ field.label if field else row.name }}</span>{{ row.value.replace("_", " ") }}</li>
+      {% endfor %}
+    </ul>
+    <p class="meta small">Checked by the owner.</p>
+    {% endif %}
+
     <div class="actions">
       <a class="button" href="/cases/{{ case.code }}/poster.png?size=whatsapp">WhatsApp poster</a>
       <a class="button quiet" href="/cases/{{ case.code }}/poster.png?size=print">A4 poster</a>

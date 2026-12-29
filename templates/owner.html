@@ -22,6 +22,37 @@
   </div>
 </div>
 
+<div class="panel" id="attributes">
+  <h2>What we read off the photo</h2>
+  <p class="hint">A machine guessed these from the photo. None of it is shown to
+     anyone or used in search until you save it here. Correct anything that is
+     wrong, and leave a field blank if you cannot tell.</p>
+  <form class="stack" action="/c/{{ case.contact_token }}/attributes" method="post">
+    {% for field in fields %}
+      {% set row = proposed.get(field.name) %}
+      <label>{{ field.label }}
+        <select name="{{ field.name }}">
+          <option value="">- not set -</option>
+          {% for value in field.values %}
+            <option value="{{ value }}" {% if row and row.value == value %}selected{% endif %}>
+              {{ value.replace("_", " ") }}
+            </option>
+          {% endfor %}
+        </select>
+        {% if row %}
+          <span class="hint">
+            We read: {{ row.value.replace("_", " ") }}
+            ({{ (row.confidence * 100) | round(0) | int }}% confident,
+            {% if row.source == "model" %}from a vision model{% else %}from the photo's colours{% endif %})
+            {% if not field.reliable %}- this is the kind of detail a photo often hides{% endif %}
+          </span>
+        {% endif %}
+      </label>
+    {% endfor %}
+    <button type="submit">Save the description</button>
+  </form>
+</div>
+
 <div class="panel">
   <h2>Status</h2>
   <p class="meta">Right now: <strong>{{ case.status }}</strong></p>
