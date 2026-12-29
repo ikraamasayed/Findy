@@ -1,8 +1,9 @@
 from io import BytesIO
+from pathlib import Path
 
 from PIL import Image
 
-from app.poster import SIZES, _fit_name, render_poster
+from app.poster import SIZES, _fit_name, _font, render_poster
 
 
 def _sample_photo() -> bytes:
@@ -42,6 +43,19 @@ def test_name_uses_ellipsis_at_the_smallest_size_only_if_still_too_wide():
     assert font.size == 48
     assert fitted.endswith("…")
     assert font.getlength(fitted) <= 960
+
+
+def test_devanagari_font_and_open_font_license_are_bundled():
+    app_dir = Path(__file__).resolve().parents[1] / "app"
+    font_path = app_dir / "fonts" / "NotoSansDevanagari.ttf"
+    license_path = app_dir / "fonts" / "OFL.txt"
+
+    assert font_path.is_file()
+    assert license_path.is_file()
+    assert "SIL OPEN FONT LICENSE Version 1.1" in license_path.read_text(encoding="utf-8")
+    font = _font(48)
+    assert Path(font.path).resolve() == font_path.resolve()
+    assert font.getlength("बिल्ली") > 0
 
 
 def test_unknown_size_is_refused():
