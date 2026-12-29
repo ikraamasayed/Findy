@@ -281,19 +281,40 @@ def confirm_attributes(session: Session, case: Case, answers: dict[str, str]) ->
     return case
 
 
-def _sync_case_colour(session: Session, case: Case) -> None:
-    """If the owner confirmed a coat colour, that is the case's colour.
+# The card's short vocabulary is coarser than the attribute vocabulary, so a
+# confirmed marking maps onto the nearest word the card already has, or onto
+# "unknown" rather than a confident wrong label.
+MARKING_TO_PATTERN = {
+    "stripes": "tabby",
+    "tuxedo": "tuxedo",
+    "patches": "unknown",
+    "spots": "unknown",
+    "socks": "unknown",
+    "mask": "unknown",
+}
 
-    Otherwise the card says "white cat" while the attributes say grey, which is
-    the sort of contradiction a person notices and a search engine cannot fix.
+
+def _sync_case_colour(session: Session, case: Case) -> None:
+    """If the owner confirmed a coat colour or markings, the card follows.
+
+    Otherwise the card says "white cat, solid" while the attributes under it say
+    grey and stripes, which is the sort of contradiction a person notices and a
+    search engine cannot fix.
     """
+    changed = False
     for row in attributes_for(session, case, confirmed=True):
         if row.name == "coat_primary" and row.value in COLOURS:
             if case.colour != row.value:
                 case.colour = row.value
-                session.add(case)
-                session.commit()
-            return
+                changed = True
+        if row.name == "markings":
+            wanted = MARKING_TO_PATTERN.get(row.value)
+            if wanted and case.pattern != wanted:
+                case.pattern = wanted
+                changed = True
+    if changed:
+        session.add(case)
+        session.commit()
 
 
 def _rebuild_search_text(session: Session, case: Case) -> None:

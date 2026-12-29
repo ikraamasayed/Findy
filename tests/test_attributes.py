@@ -206,3 +206,28 @@ def test_a_confirmed_coat_colour_corrects_the_case_colour(client):
     with Session(engine) as session:
         case = board.get_by_code(session, code)
         assert case.colour == "grey"
+
+
+def test_confirmed_markings_correct_the_card_pattern(client):
+    """"solid" must not sit above an attribute that says "stripes"."""
+    code, token = _case_with_proposals()
+    client.post(
+        f"/c/{token}/attributes",
+        data={"markings": "stripes"},
+        follow_redirects=False,
+    )
+    with Session(engine) as session:
+        case = board.get_by_code(session, code)
+        assert case.pattern == "tabby"
+
+
+def test_a_marking_with_no_short_word_becomes_unknown_not_wrong(client):
+    code, token = _case_with_proposals()
+    client.post(
+        f"/c/{token}/attributes",
+        data={"markings": "patches"},
+        follow_redirects=False,
+    )
+    with Session(engine) as session:
+        case = board.get_by_code(session, code)
+        assert case.pattern == "unknown"
