@@ -1,14 +1,377 @@
 """FastAPI application entry point.
 
 Run locally:  uvicorn app.main:app --reload
+
+Pages:
+  /                       the board, with search and filters
+  /cases/new              post a missing pet
+  /cases/{code}           the public page for one case
+  /cases/{code}/poster    the WhatsApp or A4 poster, as a PNG
+  /c/{token}              the private page for the person who posted it
+  /found                  upload a photo of a pet you found, get a shortlist
 """
 
-from fastapi import FastAPI
+from contextlib import asynccontextmanager
+from datetime import datetime
+from pathlib import Path
 
-app = FastAPI(title="Pet Board", version="0.1.0")
+from fastapi import Depends, FastAPI, Form, HTTPException, Request, UploadFile
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+from PIL import UnidentifiedImageError
+from sqlmodel import Session
+
+from app import areas, board, clock, photos
+from app.config import BASE_URL, PHOTO_MAX_BYTES, PROJECT_DIR
+from app.db import create_db_and_tables, get_session
+from app.models import Case
+from app.poster import SIZES, render_poster
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    """Local convenience: create the tables if they are missing.
+
+    The deployed service runs `alembic upgrade head` before it starts, so on
+    the live site this does nothing. It exists so a fresh clone runs with one
+    command and no migration step.
+    """
+    create_db_and_tables()
+    yield
+
+
+app = FastAPI(title="Findy", version="1.0.0", lifespan=lifespan)
+
+STATIC_DIR = PROJECT_DIR / "static"
+STATIC_DIR.mkdir(exist_ok=True)
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+templates = Jinja2Templates(directory=str(PROJECT_DIR / "templates"))
+
+
+def _ago(moment: datetime) -> str:
+    """'3 hours ago', for the cards. Plain words, no library."""
+    seconds = int((clock.now() - moment).total_seconds())
+    if seconds < 60:
+        return "just now"
+    for size, word in ((60, "minute"), (3600, "hour"), (86400, "day")):
+        if seconds < size * 60 or size == 86400:
+            count = max(1, seconds // size)
+            return f"{count} {word}{'s' if count != 1 else ''} ago"
+    return "a while ago"
+
+
+templates.env.filters["ago"] = _ago
+
+
+def _read_photo(upload: UploadFile | None) -> bytes | None:
+    """Read an upload and check it really is an image we can shrink."""
+    if upload is None or not upload.filename:
+        return None
+    raw = upload.file.read(PHOTO_MAX_BYTES + 1)
+    if len(raw) > PHOTO_MAX_BYTES:
+        raise ValueError("That photo is too big. Please use one under 8 MB.")
+    if not raw:
+        return None
+    try:
+        return photos.shrink(raw)
+    except (UnidentifiedImageError, OSError):
+        raise ValueError("That file is not a photo we can read. Try a JPG or PNG.")
 
 
 @app.get("/health")
 def health() -> dict:
     """Liveness check: returns OK without touching the database."""
     return {"status": "ok"}
+
+
+@app.get("/", response_class=HTMLResponse)
+def index(
+    request: Request,
+    q: str = "",
+    species: str = "",
+    area: str = "",
+    status: str = "missing",
+    session: Session = Depends(get_session),
+):
+    cases = board.search_cases(
+        session, q=q, species=species, area=area, status=status
+    )
+    return templates.TemplateResponse(
+        request,
+        "index.html",
+        {
+            "cases": cases,
+            "q": q,
+            "species": species,
+            "area": area,
+            "status": status,
+            "areas": areas.AREAS,
+            "species_list": board.SPECIES,
+        },
+    )
+
+
+@app.get("/cases/new", response_class=HTMLResponse)
+def new_case_form(request: Request):
+    return templates.TemplateResponse(
+        request,
+        "new_case.html",
+        {
+            "areas": areas.AREAS,
+            "species_list": board.SPECIES,
+            "colours": board.COLOURS,
+            "patterns": board.PATTERNS,
+            "error": "",
+            "values": {},
+        },
+    )
+
+
+@app.post("/cases", response_class=HTMLResponse)
+def create_case(
+    request: Request,
+    name: str = Form(""),
+    species: str = Form(""),
+    colour: str = Form(""),
+    pattern: str = Form("unknown"),
+    area: str = Form(""),
+    description: str = Form(""),
+    reporter_name: str = Form(""),
+    reporter_phone: str = Form(""),
+    last_seen: str = Form(""),
+    photo: UploadFile | None = None,
+    session: Session = Depends(get_session),
+):
+    values = {
+        "name": name,
+        "species": species,
+        "colour": colour,
+        "pattern": pattern,
+        "area": area,
+        "description": description,
+        "reporter_name": reporter_name,
+        "reporter_phone": reporter_phone,
+        "last_seen": last_seen,
+    }
+    problem = ""
+    if not name.strip():
+        problem = "Please give the pet a name you will recognise, even a nickname."
+    elif species not in board.SPECIES:
+        problem = "Please choose what kind of animal it is."
+    elif colour not in board.COLOURS:
+        problem = "Please choose the closest colour."
+    elif area not in areas.AREAS:
+        problem = "Please choose the area from the list."
+
+    photo_bytes: bytes | None = None
+    if not problem:
+        try:
+            photo_bytes = _read_photo(photo)
+        except ValueError as error:
+            problem = str(error)
+
+    if problem:
+        return templates.TemplateResponse(
+            request,
+            "new_case.html",
+            {
+                "areas": areas.AREAS,
+                "species_list": board.SPECIES,
+                "colours": board.COLOURS,
+                "patterns": board.PATTERNS,
+                "error": problem,
+                "values": values,
+            },
+            status_code=400,
+        )
+
+    seen_at = clock.from_ist(last_seen) or clock.now()
+
+    case = board.create_case(
+        session,
+        name=name,
+        species=species,
+        colour=colour,
+        pattern=pattern,
+        area=area,
+        description=description,
+        reporter_name=reporter_name,
+        reporter_phone=reporter_phone,
+        photo_bytes=photo_bytes,
+        last_seen_at=seen_at,
+    )
+    # Straight to the private page, because that is where the share links and
+    # the poster are. Losing that link means losing the case.
+    return RedirectResponse(f"/c/{case.contact_token}", status_code=303)
+
+
+@app.get("/cases/{code}", response_class=HTMLResponse)
+def case_page(
+    request: Request,
+    code: str,
+    posted: str = "",
+    session: Session = Depends(get_session),
+):
+    case = board.get_by_code(session, code)
+    if case is None:
+        raise HTTPException(status_code=404, detail="No case with that code")
+    return templates.TemplateResponse(
+        request,
+        "case.html",
+        {
+            "case": case,
+            "areas": areas.AREAS,
+            "posted": bool(posted),
+            "sighting_count": len(board.sightings_for(session, case)),
+        },
+    )
+
+
+@app.get("/cases/{code}/photo.jpg")
+def case_photo(code: str, session: Session = Depends(get_session)):
+    case = board.get_by_code(session, code)
+    if case is None or not case.photo:
+        raise HTTPException(status_code=404, detail="No photo")
+    return Response(content=case.photo, media_type="image/jpeg")
+
+
+@app.get("/cases/{code}/poster.png")
+def case_poster(
+    code: str,
+    size: str = "whatsapp",
+    session: Session = Depends(get_session),
+):
+    case = board.get_by_code(session, code)
+    if case is None:
+        raise HTTPException(status_code=404, detail="No case with that code")
+    if size not in SIZES:
+        raise HTTPException(status_code=400, detail="Unknown poster size")
+    png = render_poster(
+        name=case.name,
+        area=case.area,
+        case_code=case.code,
+        case_url=f"{BASE_URL}/cases/{case.code}",
+        photo_bytes=case.photo,
+        size=size,
+    )
+    return Response(
+        content=png,
+        media_type="image/png",
+        headers={
+            "Content-Disposition": f'inline; filename="findy-{case.code}-{size}.png"'
+        },
+    )
+
+
+@app.post("/cases/{code}/sightings")
+def post_sighting(
+    code: str,
+    area: str = Form(""),
+    note: str = Form(""),
+    reporter_name: str = Form(""),
+    reporter_phone: str = Form(""),
+    photo: UploadFile | None = None,
+    session: Session = Depends(get_session),
+):
+    case = board.get_by_code(session, code)
+    if case is None:
+        raise HTTPException(status_code=404, detail="No case with that code")
+    if area not in areas.AREAS:
+        raise HTTPException(status_code=400, detail="Choose an area from the list")
+    try:
+        photo_bytes = _read_photo(photo)
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error))
+    board.add_sighting(
+        session,
+        case,
+        area=area,
+        note=note,
+        reporter_name=reporter_name,
+        reporter_phone=reporter_phone,
+        photo_bytes=photo_bytes,
+    )
+    return RedirectResponse(f"/cases/{code}?posted=1", status_code=303)
+
+
+@app.get("/c/{token}", response_class=HTMLResponse)
+def owner_page(
+    request: Request,
+    token: str,
+    session: Session = Depends(get_session),
+):
+    """The private page: sightings with contact details, and the share links."""
+    case = board.get_by_token(session, token)
+    if case is None:
+        raise HTTPException(status_code=404, detail="This private link is not valid")
+    return templates.TemplateResponse(
+        request,
+        "owner.html",
+        {
+            "case": case,
+            "sightings": board.sightings_for(session, case),
+            "base_url": BASE_URL,
+        },
+    )
+
+
+@app.post("/c/{token}/status")
+def owner_status(
+    token: str,
+    status: str = Form("missing"),
+    session: Session = Depends(get_session),
+):
+    case = board.get_by_token(session, token)
+    if case is None:
+        raise HTTPException(status_code=404, detail="This private link is not valid")
+    board.mark_reunited(session, case, reunited=status == "reunited")
+    return RedirectResponse(f"/c/{token}", status_code=303)
+
+
+@app.get("/found", response_class=HTMLResponse)
+def found_form(request: Request):
+    return templates.TemplateResponse(
+        request,
+        "found.html",
+        {"areas": areas.AREAS, "species_list": board.SPECIES, "error": ""},
+    )
+
+
+@app.post("/found", response_class=HTMLResponse)
+def found_match(
+    request: Request,
+    area: str = Form(""),
+    species: str = Form(""),
+    photo: UploadFile | None = None,
+    session: Session = Depends(get_session),
+):
+    """Upload a photo of a pet you found and get the ten closest open cases."""
+    problem = ""
+    matches: list[tuple[float, Case]] = []
+    try:
+        photo_bytes = _read_photo(photo)
+    except ValueError as error:
+        photo_bytes, problem = None, str(error)
+    if not problem and not photo_bytes:
+        problem = "Please add a photo of the pet you found."
+    if not problem:
+        matches = board.similar_cases(
+            session, photo_bytes, species=species, area=area, limit=10
+        )
+    if problem:
+        return templates.TemplateResponse(
+            request,
+            "found.html",
+            {
+                "areas": areas.AREAS,
+                "species_list": board.SPECIES,
+                "error": problem,
+            },
+            status_code=400,
+        )
+    return templates.TemplateResponse(
+        request,
+        "matches.html",
+        {"matches": matches, "area": area, "species": species},
+    )

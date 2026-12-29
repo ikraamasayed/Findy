@@ -36,3 +36,66 @@ Each entry says what was chosen, why, and what was rejected. Read this before th
 **Contact through a token link, never a phone number on a page.** Chosen so a finder can reach the poster without the poster's phone number being visible to strangers or scrapers.
 
 **Areas are a fixed list of Mumbai neighbourhoods.** Chosen so there is no geocoder, no API key and no cost. The public card shows the area name only.
+
+## Stage two: the board itself
+
+The first stage was the skeleton, the normaliser and the poster. This is the rest
+of it, and the choices that came with it.
+
+**Two tables, and the queries in `app/board.py`.** Routes stay thin: they check
+the form, then call one function that does one thing. That split is what makes
+the search, the ranking and the sightings testable without an HTTP client.
+
+**Photos in the database, not object storage.** A photo is shrunk to 900 px on
+its long edge (about 100 KB) and stored as a BLOB on the case row. Rejected:
+Cloudflare R2 or S3, because R2 asks for a payment method even inside its free
+allowance, and a free host gives no persistent disk. What this costs: about
+6,000 photos fit in a 1 GB database. What it buys: one service to run, one
+backup, and no second set of credentials. The threshold to split is written
+down: when photos pass a few thousand, they move to object storage and the row
+keeps only the key.
+
+**Fingerprints, not CLIP, for the shortlist.** A 64-bit difference hash plus a
+27-bucket colour histogram, both computed with Pillow on our own machine.
+Rejected: a hosted embedding model, because it needs a key, a network call per
+upload and money per call, before the product is proven. The honest limit is in
+the README: it ranks photos, it does not identify an animal. `signature()` is
+one function, so swapping in CLIP later is one function.
+
+**Rank inside a narrow world.** Only the same species, only the last 45 days,
+and a small penalty for a case in a different area. That narrowing does most of
+the work that "accuracy" would otherwise have to do, and it costs nothing.
+
+**Nothing merges automatically.** The shortlist shows ten cards with a closeness
+figure. A person opens one and sends a sighting. Rejected: an automatic match
+notification, because telling a stranger their dead cat has been found is the
+one mistake this product cannot make.
+
+**A fixed list of Mumbai areas instead of a map.** No geocoder, no API key, no
+cost, and the public page only ever shows a name. `lat` and `lon` columns exist
+for the poster's future map, and no template renders them; a test enforces that.
+
+**The private link is the credential.** No accounts, no passwords, no email
+verification. Rejected: sign-in, because the person who lost a pet at 11 pm will
+not verify an email before posting. What this costs: anyone holding the link can
+see the sightings, so the link is shown once, on the private page, and the public
+page never contains it.
+
+**SQLite locally and in the tests, PostgreSQL in production.** The models use
+only types that exist in both. Rejected: requiring Postgres to run the tests,
+because a test suite that needs a server is a test suite people stop running.
+The migration is tested against SQLite and the deployed service runs
+`alembic upgrade head`, so the schema path is the same one the tests exercise.
+
+**Alembic, with a test that it still matches the models.** The tests build tables
+from the models for speed; the deploy builds them from the migration. If those
+drift, the deploy breaks in a way no other test would catch, so
+`tests/test_migrations.py` compares the two column by column.
+
+**Time is stored in UTC, entered in IST, shown as "3 hours ago".** One rule at
+the edges instead of a guess in the middle. `app/clock.py` is the only place
+that knows Mumbai is UTC+5:30.
+
+**What is still not built, on purpose:** rate limiting, a moderation queue, an
+alert when a sighting lands near a case, video, and the missing-persons side.
+Each is a stage in the plan, not an oversight.

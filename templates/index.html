@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+
+{% block body %}
+<section class="intro">
+  <h1>Missing pets, Mumbai</h1>
+  <p>Post a pet with a photo and an area. Anyone who finds one can send a photo
+     and get the ten closest cases, best match first.</p>
+</section>
+
+<form class="filters" id="filters" action="/" method="get"
+      hx-get="/" hx-target="#results" hx-select="#results" hx-swap="outerHTML"
+      hx-trigger="input changed delay:350ms from:#q, change from:select" hx-push-url="true">
+  <input type="search" id="q" name="q" value="{{ q }}" placeholder="white billu, kutta, tabby..." autocomplete="off">
+  <select name="species" aria-label="Animal">
+    <option value="">Any animal</option>
+    {% for option in species_list %}
+      <option value="{{ option }}" {% if species == option %}selected{% endif %}>{{ option }}</option>
+    {% endfor %}
+  </select>
+  <select name="area" aria-label="Area">
+    <option value="">Any area</option>
+    {% for option in areas %}
+      <option value="{{ option }}" {% if area == option %}selected{% endif %}>{{ option }}</option>
+    {% endfor %}
+  </select>
+  <select name="status" aria-label="Status">
+    <option value="missing" {% if status == "missing" %}selected{% endif %}>Still missing</option>
+    <option value="reunited" {% if status == "reunited" %}selected{% endif %}>Reunited</option>
+  </select>
+  <noscript><button type="submit">Search</button></noscript>
+</form>
+
+<div id="results">
+  <p class="count">{{ cases|length }} case{{ "" if cases|length == 1 else "s" }}</p>
+
+  {% if cases %}
+  <ul class="cards">
+    {% for case in cases %}
+    <li class="card">
+      <a href="/cases/{{ case.code }}">
+        {% if case.photo %}
+          <img src="/cases/{{ case.code }}/photo.jpg" alt="Photo of {{ case.name }}" loading="lazy">
+        {% else %}
+          <div class="no-photo">{{ case.species }}</div>
+        {% endif %}
+        <div class="card-body">
+          <h2>{{ case.name }}</h2>
+          <p class="meta">{{ case.colour }} {{ case.species }} &middot; {{ case.area }}</p>
+          <p class="meta small">{{ case.code }} &middot; {{ case.created_at|ago }}</p>
+          {% if case.status == "reunited" %}<p class="tag">Reunited</p>{% endif %}
+        </div>
+      </a>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="empty">Nothing matches yet. Try fewer words, or post the case so others can find it.</p>
+  {% endif %}
+</div>
+{% endblock %}

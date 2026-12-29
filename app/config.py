@@ -12,9 +12,21 @@ from dotenv import load_dotenv
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(PROJECT_DIR / ".env")
 
+# In production this is a PostgreSQL URL (see .env.example). Locally, and in
+# the tests, it falls back to a file next to the code so `uvicorn` starts with
+# no setup at all. The models use only types that work on both.
 DATABASE_URL = os.environ.get(
     "DATABASE_URL",
-    "postgresql+psycopg://USER:PASSWORD@localhost:5432/petboard",
+    f"sqlite:///{PROJECT_DIR / 'petboard.db'}",
 )
 UPLOAD_DIR = PROJECT_DIR / os.environ.get("UPLOAD_DIR", "uploads")
-BASE_URL = os.environ.get("BASE_URL", "http://localhost:8000")
+BASE_URL = os.environ.get("BASE_URL", "http://localhost:8000").rstrip("/")
+
+# Photos are stored in the database as JPEG bytes, so this is the only limit
+# that matters: the long edge after shrinking, and the size we accept before it.
+PHOTO_MAX_SIDE = int(os.environ.get("PHOTO_MAX_SIDE", "900"))
+PHOTO_MAX_BYTES = int(os.environ.get("PHOTO_MAX_BYTES", str(8 * 1024 * 1024)))
+
+# How long a case stays in the "similar photos" shortlist. Older cases are
+# almost never the same animal, and they slow every search down.
+MATCH_DAYS = int(os.environ.get("MATCH_DAYS", "45"))

@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Findy - lost and found pets in Mumbai{% endblock %}</title>
+  <meta name="description" content="A lost-and-found board for missing pets in Mumbai. Post a pet, print a poster, and see the closest matches from photos people send in.">
+  {% block meta %}{% endblock %}
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/htmx.min.js" defer></script>
+</head>
+<body>
+  <header class="bar">
+    <a class="brand" href="/">Findy</a>
+    <nav>
+      <a href="/cases/new">Report a missing pet</a>
+      <a href="/found">I found a pet</a>
+    </nav>
+  </header>
+
+  <main>
+    {% block body %}{% endblock %}
+  </main>
+
+  <footer class="foot">
+    <p>Findy is a small board for Mumbai. Nothing here identifies an animal for certain:
+       a photo shortlist is a place to start looking, and a person confirms.</p>
+  </footer>
+</body>
+</html>

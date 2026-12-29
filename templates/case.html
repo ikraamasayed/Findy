@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block title %}{{ case.name }} ({{ case.code }}) - Findy{% endblock %}
+{% block meta %}
+  <meta property="og:title" content="Missing: {{ case.name }} ({{ case.code }})">
+  <meta property="og:description" content="{{ case.colour }} {{ case.species }}, last seen in {{ case.area }}, Mumbai.">
+  {% if case.photo %}<meta property="og:image" content="/cases/{{ case.code }}/photo.jpg">{% endif %}
+{% endblock %}
+
+{% block body %}
+{% if posted %}<p class="notice">Thank you. Your sighting is with the owner.</p>{% endif %}
+
+<article class="case">
+  <div class="case-photo">
+    {% if case.photo %}
+      <img src="/cases/{{ case.code }}/photo.jpg" alt="Photo of {{ case.name }}">
+    {% else %}
+      <div class="no-photo big">{{ case.species }}</div>
+    {% endif %}
+  </div>
+
+  <div class="case-body">
+    <p class="tag {% if case.status == 'reunited' %}done{% endif %}">
+      {{ "Reunited" if case.status == "reunited" else "Still missing" }}
+    </p>
+    <h1>{{ case.name }}</h1>
+    <p class="meta big">{{ case.colour }} {{ case.species }}{% if case.pattern != "unknown" %}, {{ case.pattern }}{% endif %}</p>
+    <p class="meta">Last seen in <strong>{{ case.area }}</strong>, {{ case.last_seen_at|ago }}</p>
+    <p class="meta small">Case {{ case.code }} &middot; posted {{ case.created_at|ago }}</p>
+
+    {% if case.description %}<p class="description">{{ case.description }}</p>{% endif %}
+
+    <div class="actions">
+      <a class="button" href="/cases/{{ case.code }}/poster.png?size=whatsapp">WhatsApp poster</a>
+      <a class="button quiet" href="/cases/{{ case.code }}/poster.png?size=print">A4 poster</a>
+      <a class="button quiet" href="/found?area={{ case.area }}">See similar photos</a>
+    </div>
+  </div>
+</article>
+
+<section class="sighting">
+  <h2>Did you see {{ case.name }}?</h2>
+  <p class="hint">No account needed. Your phone number is only shown to the owner.</p>
+  <form class="stack" action="/cases/{{ case.code }}/sightings" method="post" enctype="multipart/form-data">
+    <div class="row">
+      <label>Where
+        <select name="area" required>
+          {% for option in areas %}
+            <option value="{{ option }}" {% if case.area == option %}selected{% endif %}>{{ option }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>Your name
+        <input type="text" name="reporter_name" maxlength="60">
+      </label>
+      <label>Your phone
+        <input type="tel" name="reporter_phone" maxlength="20">
+      </label>
+    </div>
+    <label>What did you see?
+      <textarea name="note" rows="2" maxlength="300" placeholder="On the road behind the station, looked scared, ran towards the market"></textarea>
+    </label>
+    <label>Photo, if you have one
+      <input type="file" name="photo" accept="image/*">
+    </label>
+    <button type="submit">Send the sighting</button>
+  </form>
+  <p class="hint">{{ sighting_count }} sighting{{ "" if sighting_count == 1 else "s" }} so far.</p>
+</section>
+{% endblock %}

@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Closest cases - Findy{% endblock %}
+
+{% block body %}
+<h1>Closest cases</h1>
+<p class="lead">Ranked by how alike the photos look, not by a machine deciding.
+   Open the ones that look like the animal you found.</p>
+{% if species %}<p class="hint">Showing only {{ species }} cases.</p>{% endif %}
+{% if area %}<p class="hint">Cases in {{ area }} are pushed up the list.</p>{% endif %}
+
+{% if matches %}
+<ul class="cards">
+  {% for score, case in matches %}
+  <li class="card">
+    <a href="/cases/{{ case.code }}">
+      {% if case.photo %}
+        <img src="/cases/{{ case.code }}/photo.jpg" alt="Photo of {{ case.name }}" loading="lazy">
+      {% else %}
+        <div class="no-photo">{{ case.species }}</div>
+      {% endif %}
+      <div class="card-body">
+        <h2>{{ case.name }}</h2>
+        <p class="meta">{{ case.colour }} {{ case.species }} &middot; {{ case.area }}</p>
+        <p class="meta small">{{ case.code }} &middot; posted {{ case.created_at|ago }}</p>
+        <p class="meta small">Closeness {{ ((1 - score) * 100) | round(0) | int }}%</p>
+      </div>
+    </a>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<p class="empty">No cases are close to that photo yet. If you can, take another
+   photo of the animal and try again, or post it as a found case so the owner can
+   reach you.</p>
+{% endif %}
+
+<p class="hint"><a href="/found">Try another photo</a></p>
+{% endblock %}

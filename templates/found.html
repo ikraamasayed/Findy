@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}I found a pet - Findy{% endblock %}
+
+{% block body %}
+<h1>I found a pet</h1>
+<p class="lead">Add a photo of the pet you found. You will get the ten cases that
+   look closest, best match first. Look through them: if one is the same animal,
+   open it and send a sighting, which reaches the owner straight away.</p>
+
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+
+<form class="stack" action="/found" method="post" enctype="multipart/form-data">
+  <label>Photo of the pet you found
+    <input type="file" name="photo" accept="image/*" capture="environment" required>
+    <span class="hint">Take the photo straight on, in good light, with the whole animal in the frame.</span>
+  </label>
+
+  <div class="row">
+    <label>What kind of animal is it?
+      <select name="species">
+        <option value="">Not sure</option>
+        {% for option in species_list %}<option value="{{ option }}">{{ option }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Where did you find it?
+      <select name="area">
+        <option value="">Not sure</option>
+        {% for option in areas %}<option value="{{ option }}">{{ option }}</option>{% endfor %}
+      </select>
+      <span class="hint">Choosing an area pushes cases near you up the list.</span>
+    </label>
+  </div>
+
+  <button type="submit">Show the closest cases</button>
+</form>
+{% endblock %}

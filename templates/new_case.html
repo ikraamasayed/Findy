@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}Post a missing pet - Findy{% endblock %}
+
+{% block body %}
+<h1>Report a missing pet</h1>
+<p class="lead">A photo and an area are what let someone else find this page.
+   You get a private link at the end, and a poster you can print or share.</p>
+
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+
+<form class="stack" action="/cases" method="post" enctype="multipart/form-data">
+  <label>Pet's name (or the name you call them)
+    <input type="text" name="name" value="{{ values.name or '' }}" maxlength="40" required>
+  </label>
+
+  <div class="row">
+    <label>Animal
+      <select name="species" required>
+        {% for option in species_list %}
+          <option value="{{ option }}" {% if values.species == option %}selected{% endif %}>{{ option }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Main colour
+      <select name="colour" required>
+        {% for option in colours %}
+          <option value="{{ option }}" {% if values.colour == option %}selected{% endif %}>{{ option }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Pattern
+      <select name="pattern">
+        {% for option in patterns %}
+          <option value="{{ option }}" {% if values.pattern == option %}selected{% endif %}>{{ option }}</option>
+        {% endfor %}
+      </select>
+    </label>
+  </div>
+
+  <label>Area it was last seen in
+    <select name="area" required>
+      <option value="">Choose an area</option>
+      {% for option in areas %}
+        <option value="{{ option }}" {% if values.area == option %}selected{% endif %}>{{ option }}</option>
+      {% endfor %}
+    </select>
+  </label>
+
+  <label>When did you last see them?
+    <input type="datetime-local" name="last_seen" value="{{ values.last_seen or '' }}">
+  </label>
+
+  <label>Anything that helps someone recognise them
+    <textarea name="description" rows="3" maxlength="500"
+      placeholder="Blue collar, white chest, answers to Billu, very shy"></textarea>
+  </label>
+
+  <label>Photo
+    <input type="file" name="photo" accept="image/*">
+    <span class="hint">A clear photo of the face works best. JPG or PNG, under 8 MB.</span>
+  </label>
+
+  <div class="row">
+    <label>Your name (kept private)
+      <input type="text" name="reporter_name" value="{{ values.reporter_name or '' }}" maxlength="60">
+    </label>
+    <label>Your phone (kept private)
+      <input type="tel" name="reporter_phone" value="{{ values.reporter_phone or '' }}" maxlength="20">
+    </label>
+  </div>
+  <p class="hint">Neither is ever shown on a public page. A finder reaches you by
+     sending a sighting, which appears only on your private link.</p>
+
+  <button type="submit">Post the case</button>
+</form>
+{% endblock %}
