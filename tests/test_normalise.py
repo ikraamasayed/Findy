@@ -1,3 +1,5 @@
+import pytest
+
 from app.normalise import normalise, normalise_case, query_terms
 
 
@@ -36,3 +38,29 @@ def test_empty_text_gives_empty_value():
 
 def test_devanagari_words_are_kept_and_danda_marks_are_separators():
     assert normalise("नमस्ते। मित्र॥") == "नमस्ते मित्र"
+
+
+@pytest.mark.parametrize(
+    ("word", "expected"),
+    [
+        ("kaali", "black"),
+        ("safeed", "white"),
+        ("billee", "cat"),
+        ("manjar", "cat"),
+        ("kutra", "dog"),
+        ("pandhra", "white"),
+        ("बिल्ली", "cat"),
+        ("कुत्ता", "dog"),
+        ("सफेद", "white"),
+        ("काली", "black"),
+        ("मांजर", "cat"),
+        ("पांढरा", "white"),
+        ("कुत्रा", "dog"),
+    ],
+)
+def test_additional_hindi_and_marathi_synonyms_are_mapped(word, expected):
+    assert normalise(word) == expected
+
+
+def test_kali_and_hari_are_not_mapped_as_colours():
+    assert normalise("kali hari") == "hari kali"

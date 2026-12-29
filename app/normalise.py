@@ -12,17 +12,20 @@ import re
 # Plain word -> the one word we store. Keep this small and readable.
 SYNONYMS = {
     # colours
-    "safed": "white", "safaid": "white", "white": "white",
-    "kala": "black", "kali": "black", "black": "black",
+    "safed": "white", "safeed": "white", "safaid": "white", "white": "white",
+    "kala": "black", "kaali": "black", "black": "black",
     "bhura": "brown", "bhoora": "brown", "brown": "brown",
     "lal": "red", "red": "red",
     "narangi": "orange", "orange": "orange",
     "pila": "yellow", "peela": "yellow", "yellow": "yellow",
-    "hara": "green", "hari": "green", "green": "green",
+    "hara": "green", "green": "green",
+    "pandhra": "white", "सफेद": "white", "काली": "black", "पांढरा": "white",
     "neela": "blue", "blue": "blue",
     # animals
-    "billi": "cat", "bili": "cat", "kitty": "cat", "kitten": "cat", "cat": "cat",
-    "kutta": "dog", "kutti": "dog", "puppy": "dog", "pup": "dog", "dog": "dog",
+    "billi": "cat", "billee": "cat", "bili": "cat", "kitty": "cat", "kitten": "cat", "cat": "cat",
+    "manjar": "cat", "मांजर": "cat", "बिल्ली": "cat",
+    "kutta": "dog", "kutra": "dog", "कुत्ता": "dog", "कुत्रा": "dog",
+    "kutti": "dog", "puppy": "dog", "pup": "dog", "dog": "dog",
     "khargosh": "rabbit", "rabbit": "rabbit",
     "tota": "parrot", "parrot": "parrot",
 }
@@ -45,7 +48,7 @@ def normalise(text: str) -> str:
 
 
 def normalise_case(name: str, description: str, species: str) -> str:
-    """The value stored in case.description_normalised.
+    """Return derived text to store beside, not instead of, the user's original text.
 
     The species is included so that "cat" finds a case whose description
     only says "billu, white".
