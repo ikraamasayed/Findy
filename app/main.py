@@ -22,7 +22,7 @@ from fastapi.templating import Jinja2Templates
 from PIL import UnidentifiedImageError
 from sqlmodel import Session
 
-from app import areas, attribute_models, board, clock, extract, photos  # noqa: F401
+from app import areas, attribute_models, board, chat, chat_models, clock, extract, photos  # noqa: F401
 from app.config import BASE_URL, PHOTO_MAX_BYTES, PROJECT_DIR
 from app.db import create_db_and_tables, get_session
 from app.attributes import fields_for
@@ -294,7 +294,7 @@ def post_sighting(
         photo_bytes = _read_photo(photo)
     except ValueError as error:
         raise HTTPException(status_code=400, detail=str(error))
-    board.add_sighting(
+    sighting = board.add_sighting(
         session,
         case,
         area=area,
@@ -303,7 +303,19 @@ def post_sighting(
         reporter_phone=reporter_phone,
         photo_bytes=photo_bytes,
     )
-    return RedirectResponse(f"/cases/{code}?posted=1", status_code=303)
+    # The sighting opens a conversation, so the finder and the owner can talk
+    # without either phone number being on a page. The finder keeps this link.
+    thread = chat.open_thread(
+        session,
+        case,
+        finder_name=reporter_name,
+        finder_phone=reporter_phone,
+        first_message=(
+            f"I saw {case.name} in {area}."
+            + (f" {note.strip()}" if note.strip() else "")
+        ),
+    )
+    return RedirectResponse(f"/chat/{thread.token}", status_code=303)
 
 
 @app.get("/c/{token}", response_class=HTMLResponse)
@@ -326,6 +338,8 @@ def owner_page(
             "attributes": board.attributes_for(session, case),
             "proposed": {row.name: row for row in board.attributes_for(session, case)},
             "fields": fields_for("animal"),
+            "threads": chat.threads_for_case(session, case),
+            "last_message": lambda thread: chat.last_message(session, thread),
         },
     )
 
@@ -357,6 +371,114 @@ async def owner_attributes(token: str, request: Request, session: Session = Depe
     }
     board.confirm_attributes(session, case, answers)
     return RedirectResponse(f"/c/{token}#attributes", status_code=303)
+
+
+@app.get("/chat/{token}", response_class=HTMLResponse)
+def finder_chat(request: Request, token: str, session: Session = Depends(get_session)):
+    """The finder's side of one conversation. The token is the only credential."""
+    thread = chat.thread_by_token(session, token)
+    if thread is None:
+        raise HTTPException(status_code=404, detail="This chat link is not valid")
+    case = session.get(Case, thread.case_id)
+    if case is None:
+        raise HTTPException(status_code=404, detail="This chat link is not valid")
+    return templates.TemplateResponse(
+        request,
+        "chat.html",
+        {
+            "thread": thread,
+            "case": case,
+            "messages": chat.messages_for(session, thread),
+            "as_owner": False,
+            "post_url": f"/chat/{token}",
+            "report_url": f"/chat/{token}/report",
+        },
+    )
+
+
+@app.post("/chat/{token}")
+def finder_send(
+    token: str,
+    body: str = Form(""),
+    session: Session = Depends(get_session),
+):
+    thread = chat.thread_by_token(session, token)
+    if thread is None:
+        raise HTTPException(status_code=404, detail="This chat link is not valid")
+    if body.strip():
+        chat.add_message(session, thread, body=body, from_owner=False)
+    return RedirectResponse(f"/chat/{token}", status_code=303)
+
+
+@app.post("/chat/{token}/report")
+def finder_report(
+    token: str,
+    note: str = Form(""),
+    session: Session = Depends(get_session),
+):
+    thread = chat.thread_by_token(session, token)
+    if thread is None:
+        raise HTTPException(status_code=404, detail="This chat link is not valid")
+    chat.report_thread(session, thread, note)
+    return RedirectResponse(f"/chat/{token}?reported=1", status_code=303)
+
+
+@app.get("/c/{token}/chat/{thread_token}", response_class=HTMLResponse)
+def owner_chat(
+    request: Request,
+    token: str,
+    thread_token: str,
+    session: Session = Depends(get_session),
+):
+    """The owner's side. Both tokens are checked, so a stray thread token fails."""
+    case = board.get_by_token(session, token)
+    thread = chat.thread_by_token(session, thread_token)
+    if case is None or thread is None or thread.case_id != case.id:
+        raise HTTPException(status_code=404, detail="This chat link is not valid")
+    return templates.TemplateResponse(
+        request,
+        "chat.html",
+        {
+            "thread": thread,
+            "case": case,
+            "messages": chat.messages_for(session, thread),
+            "as_owner": True,
+            "post_url": f"/c/{token}/chat/{thread_token}",
+            "report_url": f"/c/{token}/chat/{thread_token}/report",
+            "owner_token": token,
+        },
+    )
+
+
+@app.post("/c/{token}/chat/{thread_token}")
+def owner_send(
+    token: str,
+    thread_token: str,
+    body: str = Form(""),
+    session: Session = Depends(get_session),
+):
+    case = board.get_by_token(session, token)
+    thread = chat.thread_by_token(session, thread_token)
+    if case is None or thread is None or thread.case_id != case.id:
+        raise HTTPException(status_code=404, detail="This chat link is not valid")
+    if body.strip():
+        chat.add_message(session, thread, body=body, from_owner=True)
+    return RedirectResponse(f"/c/{token}/chat/{thread_token}", status_code=303)
+
+
+@app.post("/c/{token}/chat/{thread_token}/report")
+def owner_report(
+    token: str,
+    thread_token: str,
+    note: str = Form(""),
+    session: Session = Depends(get_session),
+):
+    case = board.get_by_token(session, token)
+    thread = chat.thread_by_token(session, thread_token)
+    if case is None or thread is None or thread.case_id != case.id:
+        raise HTTPException(status_code=404, detail="This chat link is not valid")
+    chat.report_thread(session, thread, note)
+    return RedirectResponse(f"/c/{token}/chat/{thread_token}?reported=1", status_code=303)
 
 
 @app.get("/found", response_class=HTMLResponse)

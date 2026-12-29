@@ -1,16 +1,17 @@
 {% extends "base.html" %}
+{% block title %}Findy - lost and found pets in Mumbai{% endblock %}
 
 {% block body %}
-<section class="intro">
+<section class="feed-head">
   <h1>Missing pets, Mumbai</h1>
-  <p>Post a pet with a photo and an area. Anyone who finds one can send a photo
-     and get the ten closest cases, best match first.</p>
+  <p class="lead">Post a pet with a photo and an area. Anyone who finds one can send
+     a photo, get the ten closest cases, and message the owner from the case itself.</p>
 </section>
 
 <form class="filters" id="filters" action="/" method="get"
-      hx-get="/" hx-target="#results" hx-select="#results" hx-swap="outerHTML"
+      hx-get="/" hx-target="#feed" hx-select="#feed" hx-swap="outerHTML"
       hx-trigger="input changed delay:350ms from:#q, change from:select" hx-push-url="true">
-  <input type="search" id="q" name="q" value="{{ q }}" placeholder="white billu, kutta, tabby..." autocomplete="off">
+  <input type="search" id="q" name="q" value="{{ q }}" placeholder="white billu, kutta, blue eyes..." autocomplete="off">
   <select name="species" aria-label="Animal">
     <option value="">Any animal</option>
     {% for option in species_list %}
@@ -30,31 +31,41 @@
   <noscript><button type="submit">Search</button></noscript>
 </form>
 
-<div id="results">
-  <p class="count">{{ cases|length }} case{{ "" if cases|length == 1 else "s" }}</p>
-
+<div id="feed" class="feed">
   {% if cases %}
-  <ul class="cards">
     {% for case in cases %}
-    <li class="card">
-      <a href="/cases/{{ case.code }}">
+    <article class="post">
+      <header class="post-head">
+        <a class="avatar" href="/cases/{{ case.code }}">{{ case.name[0] | upper }}</a>
+        <div class="post-who">
+          <a href="/cases/{{ case.code }}"><strong>{{ case.name }}</strong></a>
+          <span class="meta small">{{ case.colour }} {{ case.species }} &middot; {{ case.area }} &middot; {{ case.created_at|ago }}</span>
+        </div>
+        <span class="post-code">{{ case.code }}</span>
+      </header>
+
+      <a class="post-photo" href="/cases/{{ case.code }}">
         {% if case.photo %}
           <img src="/cases/{{ case.code }}/photo.jpg" alt="Photo of {{ case.name }}" loading="lazy">
         {% else %}
           <div class="no-photo">{{ case.species }}</div>
         {% endif %}
-        <div class="card-body">
-          <h2>{{ case.name }}</h2>
-          <p class="meta">{{ case.colour }} {{ case.species }} &middot; {{ case.area }}</p>
-          <p class="meta small">{{ case.code }} &middot; {{ case.created_at|ago }}</p>
-          {% if case.status == "reunited" %}<p class="tag">Reunited</p>{% endif %}
-        </div>
       </a>
-    </li>
+
+      <div class="post-actions">
+        <a href="/cases/{{ case.code }}/poster.png?size=whatsapp" title="WhatsApp poster">Poster</a>
+        <a href="/cases/{{ case.code }}">Sighting</a>
+        <a href="/found?area={{ case.area }}">Similar</a>
+        {% if case.status == "reunited" %}<span class="tag done">Reunited</span>{% endif %}
+      </div>
+
+      {% if case.description %}
+        <p class="post-caption"><strong>{{ case.name }}</strong> {{ case.description }}</p>
+      {% endif %}
+    </article>
     {% endfor %}
-  </ul>
   {% else %}
-  <p class="empty">Nothing matches yet. Try fewer words, or post the case so others can find it.</p>
+    <p class="empty">Nothing matches yet. Try fewer words, or post the case so others can find it.</p>
   {% endif %}
 </div>
 {% endblock %}

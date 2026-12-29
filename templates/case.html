@@ -10,6 +10,15 @@
 {% if posted %}<p class="notice">Thank you. Your sighting is with the owner.</p>{% endif %}
 
 <article class="case">
+  <header class="post-head">
+    <a class="avatar" href="/cases/{{ case.code }}">{{ case.name[0] | upper }}</a>
+    <div class="post-who">
+      <strong>{{ case.name }}</strong>
+      <span class="meta small">{{ case.colour }} {{ case.species }} &middot; {{ case.area }}</span>
+    </div>
+    <span class="post-code">{{ case.code }}</span>
+  </header>
+
   <div class="case-photo">
     {% if case.photo %}
       <img src="/cases/{{ case.code }}/photo.jpg" alt="Photo of {{ case.name }}">
@@ -49,7 +58,8 @@
 
 <section class="sighting">
   <h2>Did you see {{ case.name }}?</h2>
-  <p class="hint">No account needed. Your phone number is only shown to the owner.</p>
+  <p class="hint">No account needed. Send this and you get a private chat with the owner:
+     neither phone number is shown in it.</p>
   <form class="stack" action="/cases/{{ case.code }}/sightings" method="post" enctype="multipart/form-data">
     <div class="row">
       <label>Where

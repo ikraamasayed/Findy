@@ -3,11 +3,20 @@
 {% block meta %}<meta name="robots" content="noindex">{% endblock %}
 
 {% block body %}
-<section class="intro">
-  <h1>{{ case.name }} &middot; {{ case.code }}</h1>
-  <p><strong>This is your private page.</strong> Keep the link below. It is how you
-     come back to your case, see who has got in touch, and mark the pet found.</p>
+<section class="profile">
+  <a class="avatar big" href="/cases/{{ case.code }}">{{ case.name[0] | upper }}</a>
+  <div class="profile-id">
+    <h1>{{ case.name }}</h1>
+    <p class="meta small">{{ case.colour }} {{ case.species }} &middot; {{ case.area }} &middot; {{ case.code }}</p>
+  </div>
+  <ul class="stats">
+    <li><strong>{{ sightings|length }}</strong><span>sightings</span></li>
+    <li><strong>{{ threads|length }}</strong><span>chats</span></li>
+    <li><strong>{{ "found" if case.status == "reunited" else "missing" }}</strong><span>status</span></li>
+  </ul>
 </section>
+<p class="hint"><strong>This is your private page.</strong> Keep the link below: it is how
+   you come back to your case, answer people, and mark the pet found.</p>
 
 <div class="panel">
   <h2>Your links</h2>
@@ -66,6 +75,34 @@
       <button type="submit">We found them, mark as reunited</button>
     {% endif %}
   </form>
+</div>
+
+<div class="panel">
+  <h2>Messages ({{ threads|length }})</h2>
+  {% if threads %}
+  <ul class="threads">
+    {% for thread in threads %}
+    <li>
+      <a href="/c/{{ case.contact_token }}/chat/{{ thread.token }}">
+        <span class="avatar">{{ (thread.finder_name or "F")[0] | upper }}</span>
+        <span class="thread-who">
+          <strong>{{ thread.finder_name or "Someone who saw them" }}</strong>
+          <span class="meta small">
+            {% set last = last_message(thread) %}
+            {{ (last.body[:60] if last else "no messages yet") }}
+          </span>
+        </span>
+        <span class="thread-meta">
+          {{ thread.created_at|ago }}
+          {% if thread.reported %}<span class="tag">Reported</span>{% endif %}
+        </span>
+      </a>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="empty">No messages yet. Anyone who sends a sighting opens a chat here.</p>
+  {% endif %}
 </div>
 
 <div class="panel">

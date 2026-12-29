@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}{{ case.name }} - chat{% endblock %}
+{% block meta %}<meta name="robots" content="noindex">{% endblock %}
+
+{% block body %}
+<section class="thread-head">
+  <a class="avatar" href="/cases/{{ case.code }}">{{ case.name[0] | upper }}</a>
+  <div>
+    <h1>{{ case.name }}</h1>
+    <p class="meta small">
+      {{ case.colour }} {{ case.species }} &middot; {{ case.area }}
+      {% if as_owner %} &middot; you are the owner{% else %} &middot; you reported seeing this pet{% endif %}
+    </p>
+  </div>
+</section>
+
+{% if thread.reported %}
+<p class="notice">This conversation has been reported. Keep the messages as they are.</p>
+{% endif %}
+
+<div id="messages" class="messages"
+     hx-get="{{ request.url.path }}" hx-trigger="every 6s" hx-select="#messages" hx-swap="outerHTML">
+  {% for message in messages %}
+    <div class="bubble {% if message.from_owner %}mine{% else %}theirs{% endif %}">
+      <p>{{ message.body }}</p>
+      <p class="meta small">
+        {% if message.from_owner %}Owner{% else %}{{ thread.finder_name or "Finder" }}{% endif %}
+        &middot; {{ message.created_at|ago }}
+        {% if message.reported %}&middot; reported{% endif %}
+      </p>
+    </div>
+  {% else %}
+    <p class="empty">No messages yet.</p>
+  {% endfor %}
+</div>
+
+<form class="composer" action="{{ post_url }}" method="post">
+  <input type="text" name="body" placeholder="Write a message" maxlength="1000" autocomplete="off" required>
+  <button type="submit">Send</button>
+</form>
+
+<div class="thread-foot">
+  <p class="hint">
+    Neither phone number appears in this chat.
+    {% if as_owner %}
+      The finder's number, if they left one, is on your private page.
+    {% else %}
+      The owner can share their number with you if they choose to.
+    {% endif %}
+  </p>
+  <form action="{{ report_url }}" method="post" class="inline">
+    <input type="hidden" name="note" value="reported from the chat">
+    <button class="quiet small" type="submit">Report this conversation</button>
+  </form>
+  {% if as_owner %}
+    <p class="hint"><a href="/c/{{ owner_token }}">Back to your case</a></p>
+  {% else %}
+    <p class="hint">Keep this link: it is the only way back to this conversation.</p>
+  {% endif %}
+</div>
+{% endblock %}
