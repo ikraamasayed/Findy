@@ -30,6 +30,28 @@ def _font(px: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
     return ImageFont.load_default(size=px)
 
 
+def _fit_name(
+    name: str,
+    max_width: int,
+    max_font_size: int,
+    min_font_size: int,
+) -> tuple[str, ImageFont.FreeTypeFont | ImageFont.ImageFont]:
+    """Shrink the name until it fits, then truncate with an ellipsis if needed."""
+    for px in range(max_font_size, min_font_size, -1):
+        font = _font(px)
+        if font.getlength(name) <= max_width:
+            return name, font
+
+    font = _font(min_font_size)
+    if font.getlength(name) <= max_width:
+        return name, font
+
+    shortened = name
+    while shortened and font.getlength(f"{shortened}…") > max_width:
+        shortened = shortened[:-1]
+    return f"{shortened}…", font
+
+
 def _qr_image(url: str, box: int) -> Image.Image:
     qr = qrcode.make(url).get_image().convert("RGB")
     return qr.resize((box, box))
@@ -67,9 +89,13 @@ def render_poster(
     draw.text((margin, y), "MISSING", font=banner_font, fill=CORAL)
     y += int(90 * scale)
 
-    # Name: big. Shortened so it always fits on one line.
-    name_text = name if len(name) <= 28 else name[:27] + "…"
-    draw.text((margin, y), name_text, font=_font(int(120 * scale)), fill=INK)
+    name_text, name_font = _fit_name(
+        name,
+        max_width=width - 2 * margin,
+        max_font_size=int(120 * scale),
+        min_font_size=int(48 * scale),
+    )
+    draw.text((margin, y), name_text, font=name_font, fill=INK)
     y += int(150 * scale)
 
     # Area and case code: small.

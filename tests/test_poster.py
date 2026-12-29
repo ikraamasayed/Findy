@@ -2,7 +2,7 @@ from io import BytesIO
 
 from PIL import Image
 
-from app.poster import SIZES, render_poster
+from app.poster import SIZES, _fit_name, render_poster
 
 
 def _sample_photo() -> bytes:
@@ -25,6 +25,23 @@ def test_print_poster_is_a4_at_300dpi():
 def test_long_name_is_shortened_not_crashed():
     data = render_poster("A" * 200, "Juhu", "JUH-001", "https://example.test/c/2", None, "whatsapp")
     assert len(data) > 0
+
+
+def test_name_shrinks_to_measured_width_before_ellipsis():
+    name = "W" * 20
+    fitted, font = _fit_name(name, max_width=960, max_font_size=120, min_font_size=48)
+
+    assert fitted == name
+    assert font.size < 120
+    assert font.getlength(fitted) <= 960
+
+
+def test_name_uses_ellipsis_at_the_smallest_size_only_if_still_too_wide():
+    fitted, font = _fit_name("W" * 200, max_width=960, max_font_size=120, min_font_size=48)
+
+    assert font.size == 48
+    assert fitted.endswith("…")
+    assert font.getlength(fitted) <= 960
 
 
 def test_unknown_size_is_refused():
