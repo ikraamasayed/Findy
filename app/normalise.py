@@ -27,7 +27,7 @@ SYNONYMS = {
     "tota": "parrot", "parrot": "parrot",
 }
 
-_WORD = re.compile(r"[a-z0-9]+")
+_WORD = re.compile(r"[a-z0-9\u0900-\u0963\u0966-\u097f]+")
 
 
 def tokens(text: str) -> list[str]:

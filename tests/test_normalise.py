@@ -32,3 +32,7 @@ def test_punctuation_and_case_are_ignored():
 
 def test_empty_text_gives_empty_value():
     assert normalise("") == ""
+
+
+def test_devanagari_words_are_kept_and_danda_marks_are_separators():
+    assert normalise("नमस्ते। मित्र॥") == "नमस्ते मित्र"
