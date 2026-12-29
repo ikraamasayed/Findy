@@ -1,0 +1,12 @@
+fastapi==0.170.1
+uvicorn[standard]
+sqlmodel==0.0.55
+alembic==1.20.1
+jinja2
+python-multipart
+python-dotenv
+psycopg[binary]
+pillow
+qrcode
+pytest
+httpx
