@@ -42,8 +42,9 @@
         {% if row %}
           <span class="hint">
             We read: {{ row.value.replace("_", " ") }}
-            ({{ (row.confidence * 100) | round(0) | int }}% confident,
-            {% if row.source == "model" %}from a vision model{% else %}from the photo's colours{% endif %})
+            {% if row.source == "owner" %}(you confirmed this)
+            {% elif row.source == "model" %}({{ (row.confidence * 100) | round(0) | int }}% confident, from a vision model)
+            {% else %}({{ (row.confidence * 100) | round(0) | int }}% confident, from the photo's colours){% endif %}
             {% if not field.reliable %}- this is the kind of detail a photo often hides{% endif %}
           </span>
         {% endif %}

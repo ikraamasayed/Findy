@@ -276,8 +276,24 @@ def confirm_attributes(session: Session, case: Case, answers: dict[str, str]) ->
                 )
             )
     session.commit()
+    _sync_case_colour(session, case)
     _rebuild_search_text(session, case)
     return case
+
+
+def _sync_case_colour(session: Session, case: Case) -> None:
+    """If the owner confirmed a coat colour, that is the case's colour.
+
+    Otherwise the card says "white cat" while the attributes say grey, which is
+    the sort of contradiction a person notices and a search engine cannot fix.
+    """
+    for row in attributes_for(session, case, confirmed=True):
+        if row.name == "coat_primary" and row.value in COLOURS:
+            if case.colour != row.value:
+                case.colour = row.value
+                session.add(case)
+                session.commit()
+            return
 
 
 def _rebuild_search_text(session: Session, case: Case) -> None:

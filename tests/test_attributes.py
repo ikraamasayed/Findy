@@ -193,3 +193,16 @@ def test_posting_a_case_through_the_form_proposes_attributes(client):
         case = board.get_by_code(session, "BAN-001")
         rows = board.attributes_for(session, case)
         assert rows, "posting with a photo should leave proposals to confirm"
+
+
+def test_a_confirmed_coat_colour_corrects_the_case_colour(client):
+    """The card must not say "white cat" while the attributes say grey."""
+    code, token = _case_with_proposals()
+    client.post(
+        f"/c/{token}/attributes",
+        data={"coat_primary": "grey"},
+        follow_redirects=False,
+    )
+    with Session(engine) as session:
+        case = board.get_by_code(session, code)
+        assert case.colour == "grey"
