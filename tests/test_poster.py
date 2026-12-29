@@ -1,7 +1,7 @@
 from io import BytesIO
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
 from app.poster import SIZES, _fit_name, _font, render_poster
 
@@ -56,6 +56,27 @@ def test_devanagari_font_and_open_font_license_are_bundled():
     font = _font(48)
     assert Path(font.path).resolve() == font_path.resolve()
     assert font.getlength("बिल्ली") > 0
+
+
+def test_exif_orientation_six_rotates_photo_before_poster_crop():
+    photo = Image.new("RGB", (400, 200))
+    draw = ImageDraw.Draw(photo)
+    draw.rectangle((0, 0, 199, 199), fill=(255, 0, 0))
+    draw.rectangle((200, 0, 399, 199), fill=(0, 0, 255))
+    exif = photo.getexif()
+    exif[274] = 6
+    photo_bytes = BytesIO()
+    photo.save(photo_bytes, format="JPEG", quality=100, subsampling=0, exif=exif)
+
+    poster = Image.open(
+        BytesIO(render_poster("Billu", "Bandra", "BIL-042", "https://example.test", photo_bytes.getvalue()))
+    )
+    photo_height = int(SIZES["whatsapp"][1] * 0.6)
+    top = poster.getpixel((SIZES["whatsapp"][0] // 2, photo_height // 4))
+    bottom = poster.getpixel((SIZES["whatsapp"][0] // 2, photo_height * 3 // 4))
+
+    assert top[0] > top[2] * 2
+    assert bottom[2] > bottom[0] * 2
 
 
 def test_unknown_size_is_refused():

@@ -77,7 +77,7 @@ def render_poster(
     # Photo: top 60% of the poster, cropped to fill.
     photo_h = int(height * 0.6)
     if photo_bytes:
-        photo = Image.open(BytesIO(photo_bytes)).convert("RGB")
+        photo = ImageOps.exif_transpose(Image.open(BytesIO(photo_bytes))).convert("RGB")
         photo = ImageOps.fit(photo, (width, photo_h))
     else:
         photo = Image.new("RGB", (width, photo_h), PHOTO_PLACEHOLDER)
