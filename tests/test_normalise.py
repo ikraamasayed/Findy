@@ -36,10 +36,6 @@ def test_empty_text_gives_empty_value():
     assert normalise("") == ""
 
 
-def test_devanagari_words_are_kept_and_danda_marks_are_separators():
-    assert normalise("नमस्ते। मित्र॥") == "नमस्ते मित्र"
-
-
 @pytest.mark.parametrize(
     ("word", "expected"),
     [
@@ -49,13 +45,6 @@ def test_devanagari_words_are_kept_and_danda_marks_are_separators():
         ("manjar", "cat"),
         ("kutra", "dog"),
         ("pandhra", "white"),
-        ("बिल्ली", "cat"),
-        ("कुत्ता", "dog"),
-        ("सफेद", "white"),
-        ("काली", "black"),
-        ("मांजर", "cat"),
-        ("पांढरा", "white"),
-        ("कुत्रा", "dog"),
     ],
 )
 def test_additional_hindi_and_marathi_synonyms_are_mapped(word, expected):

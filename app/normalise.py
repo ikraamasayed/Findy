@@ -19,18 +19,18 @@ SYNONYMS = {
     "narangi": "orange", "orange": "orange",
     "pila": "yellow", "peela": "yellow", "yellow": "yellow",
     "hara": "green", "green": "green",
-    "pandhra": "white", "pandhri": "white", "सफेद": "white", "काली": "black", "पांढरा": "white",
+    "pandhra": "white", "pandhri": "white",
     "neela": "blue", "blue": "blue",
     # animals
     "billi": "cat", "billee": "cat", "bili": "cat", "kitty": "cat", "kitten": "cat", "cat": "cat",
-    "manjar": "cat", "मांजर": "cat", "बिल्ली": "cat",
-    "kutta": "dog", "kutra": "dog", "कुत्ता": "dog", "कुत्रा": "dog",
+    "manjar": "cat",
+    "kutta": "dog", "kutra": "dog",
     "kutti": "dog", "kutri": "dog", "puppy": "dog", "pup": "dog", "dog": "dog",
     "khargosh": "rabbit", "rabbit": "rabbit",
     "tota": "parrot", "parrot": "parrot",
 }
 
-_WORD = re.compile(r"[a-z0-9\u0900-\u0963\u0966-\u097f]+")
+_WORD = re.compile(r"[a-z0-9]+")
 
 
 def tokens(text: str) -> list[str]:

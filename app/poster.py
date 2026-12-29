@@ -9,7 +9,6 @@ Never the exact location or the contact token.
 """
 
 from io import BytesIO
-from pathlib import Path
 
 import qrcode
 from PIL import Image, ImageDraw, ImageFont, ImageOps
@@ -19,12 +18,11 @@ PAPER = (250, 249, 245)      # warm off-white background
 INK = (20, 20, 19)           # near-black text
 CORAL = (201, 100, 66)       # "still missing" colour (see design notes)
 PHOTO_PLACEHOLDER = (244, 228, 220)
-_DEVANAGARI_FONT = Path(__file__).parent / "fonts" / "NotoSansDevanagari.ttf"
 
 
 def _font(px: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
     """A readable font at a given pixel size. Falls back to Pillow's default."""
-    for name in (_DEVANAGARI_FONT, "arial.ttf", "DejaVuSans.ttf"):
+    for name in ("arial.ttf", "DejaVuSans.ttf"):
         try:
             return ImageFont.truetype(name, px)
         except OSError:
