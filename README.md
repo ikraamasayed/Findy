@@ -4,7 +4,7 @@ Findy is a lost-and-found board for missing pets in Mumbai. Someone who has lost
 a pet posts a photo and the area it was last seen in. Someone who has found one
 uploads a photo and gets the ten cases that look closest, best match first.
 
-Live: https://findy-in.onrender.com
+Live: https://findy-shhg.onrender.com
 
 ## What it does
 
