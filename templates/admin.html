@@ -29,7 +29,6 @@
     </div>
     {% if row.case %}
     <form action="/admin/delete/{{ row.case.code }}" method="post">
-      <input type="hidden" name="key" value="{{ key }}">
       <button class="quiet small" type="submit">Delete this case and its chat</button>
     </form>
     {% endif %}

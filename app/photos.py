@@ -17,14 +17,33 @@ from io import BytesIO
 
 from PIL import Image, ImageOps
 
-from app.config import PHOTO_MAX_SIDE
+from app.config import PHOTO_MAX_PIXELS, PHOTO_MAX_SIDE
 
 BUCKETS = 3  # 3 levels of red x green x blue = 27 buckets
 
+TOO_BIG = "That photo is too big to process. Please use a smaller version."
+
+
+class PhotoTooLarge(ValueError):
+    """A real image, but with too many pixels to open without risking the process."""
+
 
 def _open(photo_bytes: bytes) -> Image.Image:
-    """Open a photo, apply the camera's EXIF rotation, and drop transparency."""
-    image = Image.open(BytesIO(photo_bytes))
+    """Open a photo, apply the camera's EXIF rotation, and drop transparency.
+
+    The size check comes first, and it is the line that matters: a 40 KB PNG can
+    claim 30000 x 30000 pixels, and decoding it would need gigabytes. Pillow
+    refuses the very largest of those itself, as `DecompressionBombError`, but
+    only above 178 megapixels; anything between that and our own limit is
+    refused here, with a message a person can act on.
+    """
+    try:
+        image = Image.open(BytesIO(photo_bytes))
+    except Image.DecompressionBombError as error:
+        raise PhotoTooLarge(TOO_BIG) from error
+    width, height = image.size
+    if width * height > PHOTO_MAX_PIXELS:
+        raise PhotoTooLarge(TOO_BIG)
     image = ImageOps.exif_transpose(image)  # a phone photo taken sideways
     if image.mode in ("RGBA", "LA", "P"):
         background = Image.new("RGB", image.size, (255, 255, 255))
@@ -38,8 +57,9 @@ def shrink(photo_bytes: bytes) -> bytes:
     """Return a JPEG no bigger than PHOTO_MAX_SIDE on its long edge.
 
     A 4 MB phone photo becomes roughly 100 KB, which is what makes storing it
-    in the database sensible. Raises PIL.UnidentifiedImageError if the bytes
-    are not an image, so callers can reject the upload.
+    in the database sensible. Raises PIL.UnidentifiedImageError if the bytes are
+    not an image, and PhotoTooLarge if the image claims more pixels than we will
+    open, so callers can reject the upload.
     """
     image = _open(photo_bytes)
     image.thumbnail((PHOTO_MAX_SIDE, PHOTO_MAX_SIDE), Image.LANCZOS)

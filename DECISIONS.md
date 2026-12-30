@@ -22,6 +22,8 @@ Each entry says what was chosen, why, and what was rejected. Read this before th
 
 **A synonym map plus Postgres full-text search over `description_normalised`.** The normaliser maps "safed" to "white" and "billi" to "cat", removes punctuation, and sorts the words so order does not matter. The species is added to the stored text, so "cat" finds a case whose description says only "billu, white". Chosen because it is free, runs offline, and can be explained line by line. Rejected for stage one: an LLM call (costs money, needs a key, and is harder to explain and test).
 
+**Devanagari is transliterated into Latin, not mapped word by word.** A case saved as "safed billi" and a search typed as "सफ़ेद बिल्ली" must meet in the same place, so Devanagari text is converted to Latin at the point it is read, and the one synonym map handles both. Chosen over keeping a second, hand-maintained Devanagari word list: two lists drift, and the map would have to grow two entries for every new word. The transliteration is `indic_transliteration` (ITRANS), followed by two small folds: an anusvara becomes "n", and a word-final short "a" is dropped, which is the schwa deletion a Hindi speaker does when writing in Latin letters. Rejected: `unidecode` and `anyascii`, which are smaller and pure Python but render "सफ़ेद" as "sphed" because they drop the inherent vowel between two consonants, so the one test that matters ("white cat" typed in Devanagari) fails. The cost of the choice is real and worth knowing: the package ships a compiled core and pulls three dependencies, where the rest of the app has none it does not need.
+
 **Where an LLM would go, and why it is deferred.** `normalise_case()` in `app/normalise.py` is the one place to add it. It would handle words the map does not know, such as spelling mistakes or Marathi and Hindi phrases. It is deferred because the map covers the common cases, and an LLM call adds cost, a key and a network dependency before the product is proven.
 
 ## What is deliberately not built yet
@@ -166,3 +168,46 @@ case behind one.
 **What this does not solve.** Reports are visible only to whoever holds that key;
 there is no queue, no assignment, no audit trail. For a solo project that is
 proportionate. The moment someone else moderates, this needs accounts.
+
+## Stage five: hardening
+
+**The admin key is typed once and kept in a cookie.** A key in a query string
+travels further than it looks: into the browser history, into the host's access
+log, and into any link someone copies out of the address bar. It is now typed at
+`/admin/login`, and the answer is an HttpOnly cookie scoped to `/admin`, marked
+`Secure` whenever `BASE_URL` is https. Rejected: a real account system (one user,
+no signup, no password reset - that is a week of work to protect one page), and
+keeping the query string as well (two ways in means the leaky one is never
+closed).
+
+**A per-address cap on POSTs, in memory.** One free instance, one process, no
+Redis: a dictionary of recent POST times per address stops a script filling the
+board, the chat or the report queue. Thirty a minute by default. It is honest
+about being a speed bump, not a security boundary: one address is not one person,
+and many addresses beat any per-address limit. The checks that actually protect a
+case - the code you type to delete it, the owner token, the admin key - are
+unchanged. Rejected: a proxy-level limit (nothing to configure on the free plan),
+and a database-backed counter (a write on every POST to save a write on every
+POST).
+
+**An image is refused on its pixel count, before it is decoded.** Eight megabytes
+of upload says nothing about what the image claims: a 40 KB PNG can announce
+30000 x 30000 pixels, and opening that needs gigabytes, so the process dies
+before any check runs. The size check now sits between `Image.open` and the
+first decode. Pillow's own bomb guard fires at 178 megapixels and fires as an
+error; ours fires at 50, which is above a 48 MP phone camera, so a real photo
+still goes through and the refusal carries a sentence a person can act on.
+
+**The local database is no longer in the repository.** `petboard.db` was
+committed early, which means every clone carried someone's cases and every run
+wrote into a tracked file. It is untracked and ignored. It is still in the
+history, so a clone can still recover old rows; rewriting history to remove it is
+a separate job, and not one to do on a repository that is being read by other
+people.
+
+**The tests run on every push.** A workflow runs `pytest` on Python 3.11 for
+every push and pull request. It is the same command as the README, so a green
+run means what the local run means. Rejected: a matrix over several Python
+versions (Render pins one, and the suite has no version-specific code), and
+deploying from CI (Render already deploys from `main`, and a deploy that only
+happens after tests would need a second service to explain).

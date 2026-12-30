@@ -27,6 +27,16 @@ BASE_URL = os.environ.get("BASE_URL", "http://localhost:8000").rstrip("/")
 PHOTO_MAX_SIDE = int(os.environ.get("PHOTO_MAX_SIDE", "900"))
 PHOTO_MAX_BYTES = int(os.environ.get("PHOTO_MAX_BYTES", str(8 * 1024 * 1024)))
 
+# Bytes are not the whole story: a 40 KB PNG can claim 30000 x 30000 pixels, and
+# opening that needs gigabytes. Anything above this many pixels is refused before
+# it is decoded. 50 megapixels is above the 48 MP a phone camera produces, so a
+# real photo still goes through.
+PHOTO_MAX_PIXELS = int(os.environ.get("PHOTO_MAX_PIXELS", str(50 * 1000 * 1000)))
+
+# POSTs allowed from one address per minute. 0 turns the limit off, which is
+# what the tests do. See app/ratelimit.py.
+POST_LIMIT_PER_MINUTE = int(os.environ.get("POST_LIMIT_PER_MINUTE", "30"))
+
 # How long a case stays in the "similar photos" shortlist. Older cases are
 # almost never the same animal, and they slow every search down.
 MATCH_DAYS = int(os.environ.get("MATCH_DAYS", "45"))

@@ -153,7 +153,14 @@ def _reported_thread(client) -> str:
     return thread_token
 
 
-def test_the_reported_page_is_closed_without_the_key(client):
+def _sign_in(client):
+    """Type the key once, the way the owner does, and keep the cookie."""
+    return client.post(
+        "/admin/login", data={"key": ADMIN_KEY}, follow_redirects=False
+    )
+
+
+def test_the_reported_page_is_closed_without_signing_in(client):
     _reported_thread(client)
     assert client.get("/admin").status_code == 404
     assert client.get("/admin?key=wrong").status_code == 404
@@ -161,7 +168,8 @@ def test_the_reported_page_is_closed_without_the_key(client):
 
 def test_the_reported_page_shows_what_was_reported(client):
     _reported_thread(client)
-    page = client.get(f"/admin?key={ADMIN_KEY}")
+    assert _sign_in(client).status_code == 303
+    page = client.get("/admin")
     assert page.status_code == 200
     assert "asking for money" in page.text
     assert "send money" in page.text
@@ -169,8 +177,7 @@ def test_the_reported_page_shows_what_was_reported(client):
 
 def test_admin_can_delete_a_case_from_the_reported_page(client):
     _reported_thread(client)
-    response = client.post(
-        "/admin/delete/BAN-001", data={"key": ADMIN_KEY}, follow_redirects=False
-    )
+    _sign_in(client)
+    response = client.post("/admin/delete/BAN-001", follow_redirects=False)
     assert response.status_code == 303
     assert client.get("/cases/BAN-001").status_code == 404

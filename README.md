@@ -26,7 +26,9 @@ certain.
 - **The board**, with search in the words people actually use. `safed billi`,
   `white billu` and `pandhri manjar` all find the same white cat: a small synonym
   map turns Hindi, Marathi and Hinglish into one searchable form, and the feed
-  filters by animal, area and missing-or-reunited.
+  filters by animal, area and missing-or-reunited. Devanagari works too:
+  `सफ़ेद बिल्ली` is transliterated to Latin before it reaches the map, so it lands
+  on the same words.
 - **A found-photo shortlist.** Upload a photo of a pet you have found and get the
   ten closest open cases, ranked, with a closeness figure.
 - **Attributes read off the photo**, not just "cat": coat colour, second colour,
@@ -50,9 +52,12 @@ certain.
   internet for ever. The owner sees a warning with the days left in the last
   fourteen. The purge runs when the app starts and whenever the board is opened,
   because a free host gives us no cron of our own.
-- **A page for reports** at `/admin?key=...`, which only exists when `ADMIN_KEY`
-  is set in the environment and returns 404 without it. It lists every reported
-  conversation with its messages, and can delete the case behind it.
+- **A page for reports** at `/admin`, behind a key typed once at `/admin/login`.
+  It only exists when `ADMIN_KEY` is set in the environment, and returns 404
+  without it. The key never travels in a URL: it is kept in an HttpOnly cookie
+  scoped to `/admin`, so it stays out of the address bar, the browser history and
+  the host's access log. The page lists every reported conversation with its
+  messages, and can delete the case behind it.
 
 ## How it is built, and why
 
@@ -97,12 +102,14 @@ alembic upgrade head
 python -m pytest -q
 ```
 
-103 tests. They cover the health endpoint, the normaliser, the poster at both
-sizes, posting and finding a case, the search that maps Hindi words, the privacy
-rules (no phone number, no token and no coordinates on a public page), sightings,
-the photo ranking, deletion and expiry, the chat's access checks, the attribute
-confirmation, and a check that the Alembic migration and the models still
-describe the same tables.
+125 tests. They cover the health endpoint, the normaliser in both scripts, the
+poster at both sizes, posting and finding a case, the search that maps Hindi
+words and Devanagari, the privacy rules (no phone number, no token and no
+coordinates on a public page, and the sighting form saying the owner will see
+the finder's number), sightings, the photo ranking, refusing an image that claims
+too many pixels, deletion and expiry, the chat's access checks, the admin cookie,
+the per-address POST limit, the attribute confirmation, and a check that the
+Alembic migration and the models still describe the same tables.
 
 ## Deploy
 
@@ -114,7 +121,16 @@ Three environment variables:
 
 - `DATABASE_URL` - the PostgreSQL connection string.
 - `BASE_URL` - the public URL, used inside the poster QR codes and the links.
-- `ADMIN_KEY` - optional. Without it the admin page does not exist.
+- `ADMIN_KEY` - optional. Without it the admin page does not exist. Set, you
+  sign in once at `/admin/login`.
+
+`BASE_URL` also decides whether the admin cookie is marked `Secure`: it is when
+the URL starts with `https`. Two optional limits, both fine at their defaults:
+
+- `POST_LIMIT_PER_MINUTE` - POSTs allowed from one address per minute (default
+  30). `0` turns the limit off, which is what the tests do.
+- `PHOTO_MAX_PIXELS` - the largest image, in pixels, that the app will open
+  (default 50 million, above the 48 MP a phone camera produces).
 
 `NVIDIA_API_KEY` is optional and switches the attribute extractor from local
 colour counting to a vision model. See below.
@@ -165,8 +181,9 @@ only a confirmed row is public or searchable.
 - **The matching is a fingerprint, not a model**, and the extractor is colour
   counting. Both are explained above, including what would replace them.
 - **No map and no geocoder.** Areas are a fixed list of Mumbai neighbourhoods.
-- **No moderation queue, no rate limiting, no video.** Written down as the next
-  stages in `DECISIONS.md`, not pretended here.
+- **No moderation queue and no video.** Written down as the next stages in
+  `DECISIONS.md`, not pretended here. The only rate limiting is a per-address cap
+  on POSTs, which stops a script filling the board and nothing more.
 - **One worker.** The free instance runs a single uvicorn worker, so one slow
   request delays the others. Rendering a poster is the slowest thing the app
   does.
@@ -182,7 +199,7 @@ app/
   models.py    the two tables: case and sighting
   photos.py    shrink a photo, fingerprint it, compare two fingerprints
   poster.py    the WhatsApp and A4 poster with a QR code
-  normalise.py Hindi/Marathi/Hinglish words to one searchable form
+  normalise.py Hindi/Marathi/Hinglish words, Devanagari included, to one form
   attributes.py the attribute vocabulary, and which fields a photo can be trusted on
   extract.py   propose attributes from a photo (colour counting, or a vision model)
   chat.py      the per-case conversation
@@ -190,10 +207,12 @@ app/
   clock.py     store UTC, accept IST from the form, show relative times
   db.py        the database connection
   config.py    settings from the environment
+  ratelimit.py a per-address cap on POSTs, in memory
 alembic/       the migrations
 templates/     the pages (Jinja2, with HTMX for the live search)
 static/        one stylesheet, one vendored htmx.min.js
 tests/         the test suite
+.github/       the workflow that runs the tests on every push
 ```
 
 ## Why it is shaped this way

@@ -55,6 +55,56 @@ def test_search_finds_a_white_cat_typed_in_hindi(client):
     assert "BAN-001" in found.text
 
 
+def test_a_case_saved_as_safed_billi_is_found_by_a_devanagari_query(client):
+    """The end to end version of the normaliser test: type Devanagari, find it.
+
+    The dog is there so the test cannot pass by accident: a query that turned
+    into no search words at all would return every case on the board.
+    """
+    post_case(client, description="safed billi, blue collar")
+    post_case(client, name="Sheru", species="dog", colour="black", area="Juhu")
+    found = client.get("/?q=सफ़ेद+बिल्ली")
+    assert "BAN-001" in found.text
+    assert "Sheru" not in found.text
+
+
+def test_a_case_saved_in_devanagari_is_found_by_a_romanised_query(client):
+    """The other direction: the name is stored as Devanagari, the search is Latin."""
+    post_case(client, name="बिल्लू")
+    post_case(client, name="Sheru", species="dog", colour="black", area="Juhu")
+    found = client.get("/?q=billu")
+    assert "BAN-001" in found.text
+    assert "Sheru" not in found.text
+
+
+def test_an_oversized_photo_is_refused_with_a_message_not_a_crash(client):
+    import struct
+    import zlib
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return (
+            struct.pack(">I", len(data))
+            + kind
+            + data
+            + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+        )
+
+    huge = (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", 9000, 9000, 8, 2, 0, 0, 0))
+        + chunk(b"IDAT", b"")
+        + chunk(b"IEND", b"")
+    )
+    response = client.post(
+        "/cases",
+        data={"name": "Billu", "species": "cat", "colour": "white", "area": "Juhu"},
+        files={"photo": ("huge.png", huge, "image/png")},
+        follow_redirects=False,
+    )
+    assert response.status_code == 400
+    assert "too big" in response.text
+
+
 def test_search_for_a_dog_does_not_return_a_cat(client):
     post_case(client)
     found = client.get("/?q=kutta")

@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Reports - Findy{% endblock %}
+{% block meta %}<meta name="robots" content="noindex">{% endblock %}
+
+{% block body %}
+<h1>Reported conversations</h1>
+<p class="hint">This page is for the person running the board. Type the admin key
+   once: it is kept in a cookie from then on, so it never appears in a URL.</p>
+
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+
+<form class="stack" action="/admin/login" method="post">
+  <label>Admin key
+    <input type="password" name="key" autocomplete="current-password" required autofocus>
+  </label>
+  <button type="submit">Open the reports</button>
+</form>
+{% endblock %}
