@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Reported conversations - Findy{% endblock %}
+{% block meta %}<meta name="robots" content="noindex">{% endblock %}
+
+{% block body %}
+<h1>Reported conversations</h1>
+<p class="hint">Private page. Every thread anyone reported, newest first.</p>
+
+{% if rows %}
+<ul class="threads">
+  {% for row in rows %}
+  <li class="panel">
+    <p class="meta">
+      <strong>{{ row.case.name if row.case else "deleted case" }}</strong>
+      {% if row.case %}&middot; {{ row.case.code }} &middot; {{ row.case.area }}{% endif %}
+      &middot; {{ row.thread.created_at|ago }}
+    </p>
+    <p class="hint">Reported: {{ row.thread.report_note or "no note" }}</p>
+    {% if row.thread.finder_name or row.thread.finder_phone %}
+      <p class="meta small">Finder: {{ row.thread.finder_name }} {{ row.thread.finder_phone }}</p>
+    {% endif %}
+    <div class="messages">
+      {% for message in row.messages %}
+        <div class="bubble {% if message.from_owner %}mine{% else %}theirs{% endif %}">
+          <p>{{ message.body }}</p>
+          <p class="meta small">{{ "Owner" if message.from_owner else "Finder" }} &middot; {{ message.created_at|ago }}</p>
+        </div>
+      {% endfor %}
+    </div>
+    {% if row.case %}
+    <form action="/admin/delete/{{ row.case.code }}" method="post">
+      <input type="hidden" name="key" value="{{ key }}">
+      <button class="quiet small" type="submit">Delete this case and its chat</button>
+    </form>
+    {% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<p class="empty">Nothing has been reported.</p>
+{% endif %}
+{% endblock %}

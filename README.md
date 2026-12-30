@@ -26,6 +26,30 @@ Live: https://findy-shhg.onrender.com
 - **A private owner page** at `/c/<token>` with the share links, the poster, every
   sighting, and a button to mark the pet reunited.
 
+## Deleting a case, and expiry
+
+A case does not stay on the internet for ever, because a photo of someone's pet
+and a stranger's phone number are not things to keep after the person has moved
+on.
+
+- **The owner can delete their own case** from their private page, behind a
+  confirmation: they type the case code. Deletion removes the case row, the
+  photo bytes, every attribute, every sighting, the chat threads and every
+  message. Nothing is soft-deleted and nothing is kept in a second table.
+- **Cases expire on their own after 120 days.** The owner sees a warning on
+  their private page in the last 14 days, with the number of days left. The
+  purge runs when the app starts and whenever the board is opened, because a
+  free host gives no cron of ours. The window is a judgement call and it is
+  argued in DECISIONS.md.
+- **Reported conversations** are listed on a private page at `/admin?key=...`,
+  which only exists when `ADMIN_KEY` is set in the environment. Without it the
+  path returns 404. The page shows every reported thread with its messages, and
+  can delete the case behind it.
+
+What is kept after a deletion: nothing. The public link returns 404, the private
+link returns 404, the finder's chat link returns 404, and the photo is gone from
+the database rather than blanked.
+
 ## What it deliberately does not do
 
 - No accounts, no logins. The private link is the credential.

@@ -23,8 +23,8 @@ from PIL import UnidentifiedImageError
 from sqlmodel import Session
 
 from app import areas, attribute_models, board, chat, chat_models, clock, extract, photos  # noqa: F401
-from app.config import BASE_URL, PHOTO_MAX_BYTES, PROJECT_DIR
-from app.db import create_db_and_tables, get_session
+from app.config import ADMIN_KEY, BASE_URL, EXPIRY_WARNING_DAYS, PHOTO_MAX_BYTES, PROJECT_DIR
+from app.db import create_db_and_tables, engine, get_session
 from app.attributes import fields_for
 from app.models import Case
 from app.poster import SIZES, render_poster
@@ -39,6 +39,10 @@ async def lifespan(_: FastAPI):
     command and no migration step.
     """
     create_db_and_tables()
+    # A free host has no cron we control, so expiry runs when the app starts and
+    # when someone opens the board. Both are cheap: one indexed comparison.
+    with Session(engine) as session:
+        board.purge_expired(session)
     yield
 
 
@@ -96,6 +100,7 @@ def index(
     attribute: str = "",
     session: Session = Depends(get_session),
 ):
+    board.purge_expired(session)
     cases = board.search_cases(
         session, q=q, species=species, area=area, status=status, attribute=attribute
     )
@@ -339,6 +344,8 @@ def owner_page(
             "proposed": {row.name: row for row in board.attributes_for(session, case)},
             "fields": fields_for("animal"),
             "threads": chat.threads_for_case(session, case),
+            "days_left": board.days_left(case),
+            "expiry_days": EXPIRY_WARNING_DAYS,
             "last_message": lambda thread: chat.last_message(session, thread),
         },
     )
@@ -479,6 +486,74 @@ def owner_report(
         raise HTTPException(status_code=404, detail="This chat link is not valid")
     chat.report_thread(session, thread, note)
     return RedirectResponse(f"/c/{token}/chat/{thread_token}?reported=1", status_code=303)
+
+
+@app.post("/c/{token}/delete")
+def owner_delete(
+    request: Request,
+    token: str,
+    confirm: str = Form(""),
+    session: Session = Depends(get_session),
+):
+    """Delete the case, its photo, its attributes, its sightings and its chat.
+
+    The owner has to type the case code, so a stray click cannot do this.
+    """
+    case = board.get_by_token(session, token)
+    if case is None:
+        raise HTTPException(status_code=404, detail="This private link is not valid")
+    if confirm.strip().upper() != case.code.upper():
+        raise HTTPException(
+            status_code=400, detail="Type the case code to confirm the deletion"
+        )
+    board.delete_case(session, case)
+    return templates.TemplateResponse(request=request, name="deleted.html", context={})
+
+
+def _admin_allowed(key: str) -> bool:
+    return bool(ADMIN_KEY) and key == ADMIN_KEY
+
+
+@app.get("/admin", response_class=HTMLResponse)
+def admin(
+    request: Request,
+    key: str = "",
+    session: Session = Depends(get_session),
+):
+    """A private page for reported conversations. 404 unless the key matches."""
+    if not _admin_allowed(key):
+        raise HTTPException(status_code=404, detail="Not found")
+    reported = chat.reported_threads(session)
+    rows = []
+    for thread in reported:
+        case = session.get(Case, thread.case_id)
+        rows.append(
+            {
+                "thread": thread,
+                "case": case,
+                "messages": chat.messages_for(session, thread),
+            }
+        )
+    return templates.TemplateResponse(
+        request,
+        "admin.html",
+        {"rows": rows, "key": key},
+    )
+
+
+@app.post("/admin/delete/{code}")
+def admin_delete(
+    code: str,
+    key: str = Form(""),
+    session: Session = Depends(get_session),
+):
+    if not _admin_allowed(key):
+        raise HTTPException(status_code=404, detail="Not found")
+    case = board.get_by_code(session, code)
+    if case is None:
+        raise HTTPException(status_code=404, detail="No case with that code")
+    board.delete_case(session, case)
+    return RedirectResponse(f"/admin?key={key}", status_code=303)
 
 
 @app.get("/found", response_class=HTMLResponse)

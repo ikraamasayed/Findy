@@ -30,3 +30,13 @@ PHOTO_MAX_BYTES = int(os.environ.get("PHOTO_MAX_BYTES", str(8 * 1024 * 1024)))
 # How long a case stays in the "similar photos" shortlist. Older cases are
 # almost never the same animal, and they slow every search down.
 MATCH_DAYS = int(os.environ.get("MATCH_DAYS", "45"))
+
+# A case is deleted on its own after this many days. See DECISIONS.md: a missing
+# pet either turns up within weeks or the trail goes cold, and a public post
+# with a photo that nobody maintains is a privacy problem, not an archive.
+EXPIRY_DAYS = int(os.environ.get("EXPIRY_DAYS", "120"))
+EXPIRY_WARNING_DAYS = int(os.environ.get("EXPIRY_WARNING_DAYS", "14"))
+
+# The admin page lists reported conversations. Empty means the page does not
+# exist at all, which is the right default for a public deployment.
+ADMIN_KEY = os.environ.get("ADMIN_KEY", "")

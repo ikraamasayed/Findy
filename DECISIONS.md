@@ -135,3 +135,34 @@ exists as well, for the shortlist and for later facets.
 **People and objects have profiles defined but no pages.** The schema carries
 them so it does not have to change later; the UI for a missing person is
 deliberately not built, for the legal and trust reasons in the plan document.
+
+## Stage four: deleting, expiring, and the reported page
+
+**Deletion is a real delete.** The obvious cheap version is a `deleted` flag:
+one column, nothing to break. Rejected, because the whole point of the button is
+that a photo of someone's pet and a finder's phone number stop existing. The
+delete removes the case row, its attributes, its sightings, the chat threads and
+every message, and a test asserts the photo bytes are gone from the table rather
+than blanked.
+
+**120 days, warned 14 days ahead.** A missing pet either turns up within weeks or
+the trail goes cold; the board is for the weeks that matter, not an archive. 120
+days is long enough for a slow reunion and short enough that the board does not
+fill with posts nobody is looking after. The owner sees a countdown on their
+private page, and the page says to post again if the pet is still missing, which
+is a better outcome than a stale post sitting there. Changing the window is one
+environment variable.
+
+**The purge runs on startup and on a board view.** A free host gives no cron we
+control, and a background thread in a sleeping instance does not run. Two cheap
+indexed queries do the job, and the cost is one comparison per page view.
+
+**The reported page is gated by an environment variable, not by a user.** There
+is no account system, so an admin role would be a lie. `ADMIN_KEY` unset means
+the route does not answer at all, which is the right default for a public
+deployment; set, it lists reported threads with their messages and can delete the
+case behind one.
+
+**What this does not solve.** Reports are visible only to whoever holds that key;
+there is no queue, no assignment, no audit trail. For a solo project that is
+proportionate. The moment someone else moderates, this needs accounts.

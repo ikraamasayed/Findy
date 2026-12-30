@@ -12,6 +12,7 @@ from pathlib import Path
 _DB_PATH = Path(tempfile.mkdtemp()) / "findy-test.db"
 os.environ["DATABASE_URL"] = f"sqlite:///{_DB_PATH}"
 os.environ["BASE_URL"] = "http://testserver"
+os.environ["ADMIN_KEY"] = "test-admin-key"
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402

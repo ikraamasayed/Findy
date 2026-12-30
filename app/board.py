@@ -11,8 +11,9 @@ from sqlmodel import Session, select
 
 from app import areas, clock, photos
 from app.extract import extract_local as photos_local
-from app.config import MATCH_DAYS
+from app.config import EXPIRY_DAYS, EXPIRY_WARNING_DAYS, MATCH_DAYS
 from app.attribute_models import CaseAttribute
+from app.chat_models import ChatMessage, ChatThread
 from app.attributes import Proposal, clean_value, fields_for
 from app.models import Case, Sighting
 from app.normalise import normalise_case, query_terms
@@ -359,3 +360,71 @@ def search_by_attribute(session: Session, name: str, value: str, limit: int = 60
         .limit(limit)
     )
     return list(session.exec(statement).all())
+
+
+def delete_case(session: Session, case: Case) -> dict[str, int]:
+    """Delete a case and everything that belongs to it.
+
+    This is a real delete, not a hidden flag: the row goes, and with it the
+    photo bytes, the attributes, the sightings and the whole chat. Anything
+    kept would be a photo of someone's pet, or a stranger's phone number, left
+    in a database after the person asked for it to go.
+    """
+    threads = list(
+        session.exec(select(ChatThread).where(ChatThread.case_id == case.id)).all()
+    )
+    messages = 0
+    for thread in threads:
+        for message in session.exec(
+            select(ChatMessage).where(ChatMessage.thread_id == thread.id)
+        ).all():
+            session.delete(message)
+            messages += 1
+        session.delete(thread)
+
+    attributes = list(
+        session.exec(
+            select(CaseAttribute).where(CaseAttribute.case_id == case.id)
+        ).all()
+    )
+    for attribute in attributes:
+        session.delete(attribute)
+
+    sightings = list(
+        session.exec(select(Sighting).where(Sighting.case_id == case.id)).all()
+    )
+    for sighting in sightings:
+        session.delete(sighting)
+
+    had_photo = 1 if case.photo else 0
+    session.delete(case)
+    session.commit()
+    return {
+        "case": 1,
+        "photo": had_photo,
+        "attributes": len(attributes),
+        "sightings": len(sightings),
+        "threads": len(threads),
+        "messages": messages,
+    }
+
+
+def days_left(case: Case) -> int:
+    """Days until this case is deleted on its own."""
+    age = (clock.now() - case.created_at).days
+    return max(0, EXPIRY_DAYS - age)
+
+
+def expiring_soon(case: Case) -> bool:
+    return days_left(case) <= EXPIRY_WARNING_DAYS
+
+
+def purge_expired(session: Session) -> int:
+    """Delete every case past its expiry. Returns how many went."""
+    cutoff = clock.now() - timedelta(days=EXPIRY_DAYS)
+    expired = list(
+        session.exec(select(Case).where(Case.created_at < cutoff)).all()
+    )
+    for case in expired:
+        delete_case(session, case)
+    return len(expired)
