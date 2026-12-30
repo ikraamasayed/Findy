@@ -12,6 +12,13 @@ from sqlmodel import Session, select
 from app import areas, clock, photos
 from app.extract import extract_local as photos_local
 from app.config import EXPIRY_DAYS, EXPIRY_WARNING_DAYS, MATCH_DAYS
+
+# When the expiry sweep last ran. A free host gives us no cron, so it runs on
+# the first board view after this many minutes. Module state is fine: one
+# process, one instance, and a missed sweep only means an old row lives a few
+# minutes longer.
+_PURGE_EVERY_MINUTES = 30
+_last_purge: datetime | None = None
 from app.attribute_models import CaseAttribute
 from app.chat_models import ChatMessage, ChatThread
 from app.attributes import Proposal, clean_value, fields_for
@@ -417,6 +424,25 @@ def days_left(case: Case) -> int:
 
 def expiring_soon(case: Case) -> bool:
     return days_left(case) <= EXPIRY_WARNING_DAYS
+
+
+def maybe_purge(session: Session) -> int:
+    """Run the expiry sweep at most every half hour, and never raise.
+
+    This used to run at startup, which put a database query in front of the
+    first request on a host that boots a container per cold visit. A visitor
+    should never wait for housekeeping, and a database hiccup should never
+    turn a page into a 500.
+    """
+    global _last_purge
+    now = clock.now()
+    if _last_purge is not None and (now - _last_purge) < timedelta(minutes=_PURGE_EVERY_MINUTES):
+        return 0
+    _last_purge = now
+    try:
+        return purge_expired(session)
+    except Exception:  # noqa: BLE001 - housekeeping must not break a page
+        return 0
 
 
 def purge_expired(session: Session) -> int:

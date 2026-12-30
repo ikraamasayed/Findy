@@ -10,8 +10,9 @@ Never the exact location or the contact token.
 
 from io import BytesIO
 
-import qrcode
-from PIL import Image, ImageDraw, ImageFont, ImageOps
+# Pillow and qrcode are imported inside the functions that use them. A poster
+# is one route out of a dozen, and a cold start should not load an image
+# library to answer /health.
 
 SIZES = {"whatsapp": (1080, 1920), "print": (2480, 3508)}
 PAPER = (250, 249, 245)      # warm off-white background
@@ -20,8 +21,9 @@ CORAL = (201, 100, 66)       # "still missing" colour (see design notes)
 PHOTO_PLACEHOLDER = (244, 228, 220)
 
 
-def _font(px: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
+def _font(px: int):
     """A readable font at a given pixel size. Falls back to Pillow's default."""
+    from PIL import ImageFont
     for name in ("arial.ttf", "DejaVuSans.ttf"):
         try:
             return ImageFont.truetype(name, px)
@@ -35,7 +37,7 @@ def _fit_name(
     max_width: int,
     max_font_size: int,
     min_font_size: int,
-) -> tuple[str, ImageFont.FreeTypeFont | ImageFont.ImageFont]:
+):
     """Shrink the name until it fits, then truncate with an ellipsis if needed."""
     for px in range(max_font_size, min_font_size, -1):
         font = _font(px)
@@ -52,7 +54,10 @@ def _fit_name(
     return f"{shortened}…", font
 
 
-def _qr_image(url: str, box: int) -> Image.Image:
+def _qr_image(url: str, box: int):
+    import qrcode
+    from PIL import Image
+
     qr = qrcode.make(url).get_image().convert("RGB")
     return qr.resize((box, box))
 
@@ -66,6 +71,8 @@ def render_poster(
     size: str = "whatsapp",
 ) -> bytes:
     """Return the poster as PNG bytes. Raises KeyError for an unknown size."""
+    from PIL import Image, ImageDraw, ImageOps
+
     width, height = SIZES[size]
     scale = width / 1080  # all sizes are drawn from the 1080-wide design
 

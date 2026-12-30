@@ -23,8 +23,15 @@ from PIL import UnidentifiedImageError
 from sqlmodel import Session
 
 from app import areas, attribute_models, board, chat, chat_models, clock, extract, photos  # noqa: F401
-from app.config import ADMIN_KEY, BASE_URL, EXPIRY_WARNING_DAYS, PHOTO_MAX_BYTES, PROJECT_DIR
-from app.db import create_db_and_tables, engine, get_session
+from app.config import (
+    ADMIN_KEY,
+    BASE_URL,
+    DATABASE_URL,
+    EXPIRY_WARNING_DAYS,
+    PHOTO_MAX_BYTES,
+    PROJECT_DIR,
+)
+from app.db import create_db_and_tables, get_session
 from app.attributes import fields_for
 from app.models import Case
 from app.poster import SIZES, render_poster
@@ -32,17 +39,17 @@ from app.poster import SIZES, render_poster
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    """Local convenience: create the tables if they are missing.
+    """Start answering immediately. Nothing here touches the database.
 
-    The deployed service runs `alembic upgrade head` before it starts, so on
-    the live site this does nothing. It exists so a fresh clone runs with one
-    command and no migration step.
+    uvicorn does not accept a connection until this yields, so any query in
+    here is time a visitor spends waiting behind a database that may itself be
+    waking up. On a free host that is the difference between "starting" and an
+    error page. Tables come from `alembic upgrade head` in the start command;
+    only the local SQLite file is created here, which is a file operation and
+    not a network call.
     """
-    create_db_and_tables()
-    # A free host has no cron we control, so expiry runs when the app starts and
-    # when someone opens the board. Both are cheap: one indexed comparison.
-    with Session(engine) as session:
-        board.purge_expired(session)
+    if DATABASE_URL.startswith("sqlite"):
+        create_db_and_tables()
     yield
 
 
@@ -100,7 +107,7 @@ def index(
     attribute: str = "",
     session: Session = Depends(get_session),
 ):
-    board.purge_expired(session)
+    board.maybe_purge(session)
     cases = board.search_cases(
         session, q=q, species=species, area=area, status=status, attribute=attribute
     )

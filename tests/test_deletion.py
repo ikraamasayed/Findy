@@ -105,6 +105,15 @@ def test_a_made_up_token_cannot_delete_anything(client):
 
 # --- expiry ---------------------------------------------------------------------
 
+def _age_case_named(code: str, days: int) -> str:
+    with Session(engine) as session:
+        case = board.get_by_code(session, code)
+        case.created_at = clock.now() - timedelta(days=days)
+        session.add(case)
+        session.commit()
+        return case.code
+
+
 def _age_case(days: int) -> str:
     with Session(engine) as session:
         case = board.get_by_code(session, "BAN-001")
@@ -117,13 +126,41 @@ def _age_case(days: int) -> str:
 def test_an_old_case_is_deleted_on_its_own(client):
     _owner_token(client)
     _age_case(EXPIRY_DAYS + 1)
+    board._last_purge = None  # the sweep is rate-limited per process
     client.get("/")  # opening the board runs the purge
     assert client.get("/cases/BAN-001").status_code == 404
+
+
+def test_the_sweep_is_rate_limited_so_it_cannot_slow_every_page(client):
+    """Housekeeping runs at most every half hour, not on every request."""
+    _owner_token(client)
+    _age_case(EXPIRY_DAYS + 1)
+    board._last_purge = None
+    client.get("/")  # this request sweeps
+    assert client.get("/cases/BAN-001").status_code == 404
+
+    # A second case ages past the window, but the sweep is not due again yet,
+    # so it is still there. That is the trade: an old row can live half an hour
+    # longer rather than every page view paying for a scan.
+    with Session(engine) as session:
+        second = board.create_case(
+            session,
+            name="Kalu",
+            species="cat",
+            colour="black",
+            pattern="solid",
+            area="Kurla",
+            description="black cat",
+        )
+    _age_case_named(second.code, EXPIRY_DAYS + 1)
+    client.get("/")
+    assert client.get(f"/cases/{second.code}").status_code == 200
 
 
 def test_a_case_inside_the_window_is_left_alone(client):
     _owner_token(client)
     _age_case(EXPIRY_DAYS - 30)
+    board._last_purge = None
     client.get("/")
     assert client.get("/cases/BAN-001").status_code == 200
 
