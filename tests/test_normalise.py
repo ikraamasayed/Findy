@@ -1,6 +1,6 @@
 import pytest
 
-from app.normalise import normalise, normalise_case, query_terms
+from app.normalise import normalise, normalise_case, query_terms, romanise
 
 
 def test_order_does_not_matter():
@@ -64,3 +64,21 @@ def test_kali_and_hari_are_not_mapped_as_colours():
 )
 def test_mumbaikar_slang_is_mapped(word, expected):
     assert normalise(word) == expected
+
+
+def test_devanagari_is_transliterated_to_the_same_words():
+    assert normalise("सफ़ेद बिल्ली") == "cat white"
+
+
+def test_devanagari_and_romanised_hindi_agree():
+    assert normalise("सफ़ेद बिल्ली") == normalise("safed billi")
+
+
+def test_other_devanagari_colours_and_animals_land_on_the_map():
+    assert normalise("काला कुत्ता") == "black dog"
+    assert normalise("भूरा तोता") == "brown parrot"
+
+
+def test_text_already_in_latin_is_left_alone():
+    assert romanise("safed billi") == "safed billi"
+    assert romanise("White Billu!") == "White Billu!"
