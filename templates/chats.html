@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}Chats - Findy{% endblock %}
+{% block meta %}<meta name="robots" content="noindex">{% endblock %}
+
+{% block body %}
+<section class="page-head">
+  <h1>Chats</h1>
+  <p class="lead">A conversation belongs to the case it is about, and the link is the only way
+     in. Paste the link you were given and we will take you straight to it.</p>
+</section>
+
+{% if error %}
+<p class="error">That does not look like a Findy link. It should look like
+   <code>/c/&hellip;</code> for your own case or <code>/chat/&hellip;</code> for a conversation.</p>
+{% endif %}
+
+<form class="stack" action="/chats" method="post">
+  <label>Your private or chat link
+    <input type="text" name="link" placeholder="https://findy-shhg.onrender.com/c/..." autocomplete="off" required>
+    <span class="hint">Posted a case? The private link was on the page you landed on. Reported a
+      sighting? The chat link was on the screen after you sent it.</span>
+  </label>
+  <button type="submit">Open it</button>
+</form>
+
+<div class="panel">
+  <h2>How the two sides work</h2>
+  <ul class="plain">
+    <li><strong>You posted a case.</strong> Your private link opens the case: delete it, mark them
+        found, see the photos people send, and answer every message.</li>
+    <li><strong>You saw the pet.</strong> The chat link opens the conversation with the owner.
+        Neither phone number appears in it.</li>
+  </ul>
+  <p class="hint">Nothing is listed here until you paste a link, because the board never keeps a
+     list of who is talking to whom.</p>
+</div>
+{% endblock %}

@@ -4,17 +4,41 @@
 
 {% block body %}
 <section class="profile">
-  <a class="avatar big" href="/cases/{{ case.code }}">{{ case.name[0] | upper }}</a>
+  <a class="avatar big" href="/cases/{{ case.code }}">
+    {% if case.photo %}<img src="/cases/{{ case.code }}/photo.jpg" alt="{{ case.name }}">
+    {% else %}{{ case.name[0] | upper }}{% endif %}
+  </a>
   <div class="profile-id">
     <h1>{{ case.name }}</h1>
     <p class="meta small">{{ case.colour }} {{ case.species }} &middot; {{ case.area }} &middot; {{ case.code }}</p>
   </div>
   <ul class="stats">
-    <li><strong>{{ sightings|length }}</strong><span>sightings</span></li>
-    <li><strong>{{ threads|length }}</strong><span>chats</span></li>
+    <li><strong>{{ sightings|length }}</strong><span>sighting{{ "" if sightings|length == 1 else "s" }}</span></li>
+    <li><strong>{{ threads|length }}</strong><span>chat{{ "" if threads|length == 1 else "s" }}</span></li>
     <li><strong>{{ "found" if case.status == "reunited" else "missing" }}</strong><span>status</span></li>
   </ul>
 </section>
+
+{# The case and everything that came in about it, as tiles: the photo you
+   posted, then the photo each person sent with a sighting. #}
+<div class="tilegrid">
+  <a class="tile" href="/cases/{{ case.code }}">
+    {% if case.photo %}<img src="/cases/{{ case.code }}/photo.jpg" alt="The photo you posted" loading="lazy">
+    {% else %}<span class="tile-text">{{ case.species }}</span>{% endif %}
+    <span class="tile-label">Public page</span>
+  </a>
+  {% for sighting in sightings %}
+  <a class="tile" href="#sighting-{{ sighting.id }}">
+    {% if sighting.photo %}
+      <img src="/c/{{ case.contact_token }}/sightings/{{ sighting.id }}/photo.jpg"
+           alt="Photo sent with the sighting from {{ sighting.area }}" loading="lazy">
+    {% else %}
+      <span class="tile-text">{{ sighting.area }}</span>
+    {% endif %}
+    <span class="tile-label">{{ sighting.area }}</span>
+  </a>
+  {% endfor %}
+</div>
 <p class="hint"><strong>This is your private page.</strong> Keep the link below: it is how
    you come back to your case, answer people, and mark the pet found.</p>
 
@@ -133,10 +157,13 @@
   {% if sightings %}
   <ul class="sightings">
     {% for sighting in sightings %}
-    <li>
+    <li id="sighting-{{ sighting.id }}">
       <p class="meta"><strong>{{ sighting.area }}</strong> &middot; {{ sighting.seen_at|ago }}</p>
+      {% if sighting.photo %}
+        <img class="sighting-photo" src="/c/{{ case.contact_token }}/sightings/{{ sighting.id }}/photo.jpg"
+             alt="Photo sent with the sighting from {{ sighting.area }}" loading="lazy">
+      {% endif %}
       {% if sighting.note %}<p>{{ sighting.note }}</p>{% endif %}
-      {% if sighting.photo %}<p class="hint">A photo came with this sighting.</p>{% endif %}
       {% if sighting.reporter_name or sighting.reporter_phone %}
         <p class="meta small">From: {{ sighting.reporter_name }}{% if sighting.reporter_name and sighting.reporter_phone %} &middot; {% endif %}{{ sighting.reporter_phone }}</p>
       {% else %}

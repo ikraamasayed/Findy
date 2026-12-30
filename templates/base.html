@@ -1,8 +1,10 @@
+{% from "_icons.html" import icon %}
+{% set path = request.url.path %}
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>{% block title %}Findy - lost and found pets in Mumbai{% endblock %}</title>
   <meta name="description" content="A lost-and-found board for missing pets in Mumbai. Post a pet, print a poster, and see the closest matches from photos people send in.">
   {% block meta %}{% endblock %}
@@ -10,27 +12,75 @@
   <script src="/static/htmx.min.js" defer></script>
 </head>
 <body>
-  <header class="bar">
+  <header class="topbar">
+    <div class="topbar-in">
+      <a class="brand" href="/">Findy</a>
+      <nav class="topnav" aria-label="Main">
+        <a href="/" class="{% if path == '/' %}on{% endif %}">{{ icon("home", 22) }}<span>Board</span></a>
+        <a href="/found" class="{% if path.startswith('/found') or path.startswith('/matches') %}on{% endif %}">{{ icon("search", 22) }}<span>Search</span></a>
+        <a href="/cases/new" class="{% if path == '/cases/new' %}on{% endif %}">{{ icon("plus", 22) }}<span>Report</span></a>
+        <a href="/chats" class="{% if path.startswith('/chats') %}on{% endif %}">{{ icon("chat", 22) }}<span>Chats</span></a>
+        <a href="/me" class="{% if path == '/me' %}on{% endif %}">{{ icon("user", 22) }}<span>Profile</span></a>
+      </nav>
+    </div>
+  </header>
+
+  <header class="mobilebar">
     <a class="brand" href="/">Findy</a>
-    <nav>
-      <a href="/cases/new">Report a missing pet</a>
-      <a href="/found">I found a pet</a>
-    </nav>
+    <a class="mobilebar-cta" href="/cases/new">{{ icon("plus", 20) }}<span>Report</span></a>
   </header>
 
   <main>
     {% block body %}{% endblock %}
   </main>
 
-  <nav class="bottombar" aria-label="Main">
-    <a href="/">Board</a>
-    <a href="/cases/new">Report</a>
-    <a href="/found">I found</a>
-  </nav>
-
   <footer class="foot">
     <p>Findy is a small board for Mumbai. Nothing here identifies an animal for certain:
        a photo shortlist is a place to start looking, and a person confirms.</p>
   </footer>
+
+  <nav class="tabbar" aria-label="Main">
+    <a href="/" class="{% if path == '/' %}on{% endif %}">{{ icon("home", 26) }}<span>Board</span></a>
+    <a href="/found" class="{% if path.startswith('/found') or path.startswith('/matches') %}on{% endif %}">{{ icon("search", 26) }}<span>Search</span></a>
+    <a href="/cases/new" class="{% if path == '/cases/new' %}on{% endif %}">{{ icon("plus", 26) }}<span>Report</span></a>
+    <a href="/chats" class="{% if path.startswith('/chats') %}on{% endif %}">{{ icon("chat", 26) }}<span>Chats</span></a>
+    <a href="/me" class="{% if path == '/me' %}on{% endif %}">{{ icon("user", 26) }}<span>Profile</span></a>
+  </nav>
+
+  <script>
+    // Filters: the panel opens above the search field, where a thumb can reach it.
+    document.addEventListener("click", function (event) {
+      var toggle = event.target.closest("#filter-toggle");
+      if (!toggle) return;
+      var panel = document.getElementById("filter-panel");
+      if (!panel) return;
+      var open = panel.hasAttribute("hidden");
+      if (open) { panel.removeAttribute("hidden"); } else { panel.setAttribute("hidden", ""); }
+      toggle.setAttribute("aria-expanded", open ? "true" : "false");
+      toggle.classList.toggle("on", open);
+    });
+
+    // Share: the phone's own sheet where there is one, the clipboard where there is not.
+    document.addEventListener("click", function (event) {
+      var button = event.target.closest("[data-share]");
+      if (!button) return;
+      var url = new URL(button.getAttribute("data-share"), window.location.origin).href;
+      var title = button.getAttribute("data-share-title") || "Findy";
+      if (navigator.share) {
+        navigator.share({ title: title, url: url }).catch(function () {});
+        return;
+      }
+      if (!navigator.clipboard) return;
+      navigator.clipboard.writeText(url).then(function () {
+        button.classList.add("did");
+        var note = button.querySelector(".act-note");
+        if (note) { note.textContent = "Link copied"; }
+        window.setTimeout(function () {
+          button.classList.remove("did");
+          if (note) { note.textContent = ""; }
+        }, 1800);
+      }).catch(function () {});
+    });
+  </script>
 </body>
 </html>

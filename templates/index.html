@@ -1,33 +1,62 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
 {% block title %}Findy - lost and found pets in Mumbai{% endblock %}
 
 {% block body %}
-<section class="feed-head">
-  <h1>Missing pets, Mumbai</h1>
-  <p class="lead">Post a pet with a photo and an area. Anyone who finds one can send
-     a photo, get the ten closest cases, and message the owner from the case itself.</p>
-</section>
+{% if stories and not q and not species and not area and status == "missing" %}
+<div class="stories" aria-label="Recently posted">
+  {% for case in stories %}
+  <a class="story" href="/cases/{{ case.code }}">
+    <span class="ring {% if case.status == 'reunited' %}done{% endif %}">
+      {% if case.photo %}<img src="/cases/{{ case.code }}/photo.jpg" alt="" loading="lazy">
+      {% else %}<span class="ring-initial">{{ case.name[0] | upper }}</span>{% endif %}
+    </span>
+    <span class="story-name">{{ case.name }}</span>
+  </a>
+  {% endfor %}
+</div>
+{% endif %}
 
-<form class="filters" id="filters" action="/" method="get"
+<form class="searchbar" id="filters" action="/" method="get"
       hx-get="/" hx-target="#feed" hx-select="#feed" hx-swap="outerHTML"
       hx-trigger="input changed delay:350ms from:#q, change from:select" hx-push-url="true">
-  <input type="search" id="q" name="q" value="{{ q }}" placeholder="white billu, kutta, blue eyes..." autocomplete="off">
-  <select name="species" aria-label="Animal">
-    <option value="">Any animal</option>
-    {% for option in species_list %}
-      <option value="{{ option }}" {% if species == option %}selected{% endif %}>{{ option }}</option>
-    {% endfor %}
-  </select>
-  <select name="area" aria-label="Area">
-    <option value="">Any area</option>
-    {% for option in areas %}
-      <option value="{{ option }}" {% if area == option %}selected{% endif %}>{{ option }}</option>
-    {% endfor %}
-  </select>
-  <select name="status" aria-label="Status">
-    <option value="missing" {% if status == "missing" %}selected{% endif %}>Still missing</option>
-    <option value="reunited" {% if status == "reunited" %}selected{% endif %}>Reunited</option>
-  </select>
+  {% set filtering = species or area or status != "missing" or attribute %}
+  <div class="filters" id="filter-panel" {% if not filtering %}hidden{% endif %}>
+    <label>Animal
+      <select name="species">
+        <option value="">Any</option>
+        {% for option in species_list %}
+          <option value="{{ option }}" {% if species == option %}selected{% endif %}>{{ option }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Area
+      <select name="area">
+        <option value="">Any</option>
+        {% for option in areas %}
+          <option value="{{ option }}" {% if area == option %}selected{% endif %}>{{ option }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Status
+      <select name="status">
+        <option value="missing" {% if status == "missing" %}selected{% endif %}>Still missing</option>
+        <option value="reunited" {% if status == "reunited" %}selected{% endif %}>Reunited</option>
+      </select>
+    </label>
+  </div>
+
+  <div class="searchrow">
+    {{ icon("search", 20) }}
+    <input type="search" id="q" name="q" value="{{ q }}"
+           placeholder="Search a name, a colour, an area..." autocomplete="off"
+           aria-label="Search the board">
+    <button class="filterbtn {% if filtering %}on{% endif %}" type="button"
+            id="filter-toggle" aria-expanded="{{ 'true' if filtering else 'false' }}"
+            aria-controls="filter-panel" aria-label="Filters" title="Filters">
+      {{ icon("sliders", 20) }}
+    </button>
+  </div>
   <noscript><button type="submit">Search</button></noscript>
 </form>
 
@@ -36,12 +65,17 @@
     {% for case in cases %}
     <article class="post">
       <header class="post-head">
-        <a class="avatar" href="/cases/{{ case.code }}">{{ case.name[0] | upper }}</a>
+        <a class="avatar" href="/cases/{{ case.code }}">
+          {% if case.photo %}<img src="/cases/{{ case.code }}/photo.jpg" alt="" loading="lazy">
+          {% else %}{{ case.name[0] | upper }}{% endif %}
+        </a>
         <div class="post-who">
-          <a href="/cases/{{ case.code }}"><strong>{{ case.name }}</strong></a>
-          <span class="meta small">{{ case.colour }} {{ case.species }} &middot; {{ case.area }} &middot; {{ case.created_at|ago }}</span>
+          <a href="/cases/{{ case.code }}" class="who-line">
+            <strong>{{ case.name }}</strong><span class="dot">&middot;</span><span class="where">{{ case.area }}</span>
+          </a>
+          <span class="meta small">{{ case.colour }} {{ case.species }}</span>
         </div>
-        <span class="post-code">{{ case.code }}</span>
+        <span class="post-age">{{ case.created_at|ago }}</span>
       </header>
 
       <a class="post-photo" href="/cases/{{ case.code }}">
@@ -52,20 +86,20 @@
         {% endif %}
       </a>
 
-      <div class="post-actions">
-        <a href="/cases/{{ case.code }}/poster.png?size=whatsapp" title="WhatsApp poster">Poster</a>
-        <a href="/cases/{{ case.code }}">Sighting</a>
-        <a href="/found?area={{ case.area }}">Similar</a>
-        {% if case.status == "reunited" %}<span class="tag done">Reunited</span>{% endif %}
-      </div>
+      {% include "_actions.html" %}
 
       {% if case.description %}
-        <p class="post-caption"><strong>{{ case.name }}</strong> {{ case.description }}</p>
+        <p class="caption"><strong>{{ case.name }}</strong> {{ case.description }}</p>
       {% endif %}
+
+      <p class="post-foot">
+        <span class="post-code">{{ case.code }}</span>
+        {% if case.status == "reunited" %}<span class="tag done">Reunited</span>{% endif %}
+      </p>
     </article>
     {% endfor %}
   {% else %}
-    <p class="empty">Nothing matches yet. Try fewer words, or post the case so others can find it.</p>
+    <p class="empty">Nothing matches yet. Try fewer words, or post the case so others can find them.</p>
   {% endif %}
 </div>
 {% endblock %}

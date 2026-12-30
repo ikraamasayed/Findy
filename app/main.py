@@ -12,6 +12,7 @@ Pages:
 """
 
 import hashlib
+import re
 from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
@@ -60,6 +61,33 @@ STATIC_DIR = PROJECT_DIR / "static"
 STATIC_DIR.mkdir(exist_ok=True)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 templates = Jinja2Templates(directory=str(PROJECT_DIR / "templates"))
+
+# The board keeps two small lists in the visitor's own browser: the case codes
+# posted from this device, and the cases this browser tapped "keeping an eye
+# out" on. Codes only - never a contact token - so a shared phone cannot open
+# somebody's private page from a cookie.
+MINE_COOKIE = "findy_mine"
+WATCHED_COOKIE = "findy_watched"
+_COOKIE_LIMIT = 30
+_COOKIE_AGE = 60 * 60 * 24 * 365
+
+
+def _cookie_list(request: Request, name: str) -> list[str]:
+    raw = request.cookies.get(name, "")
+    return [item for item in raw.split(",") if item][:_COOKIE_LIMIT]
+
+
+def _remember(response, name: str, values: list[str]) -> None:
+    response.set_cookie(
+        name,
+        ",".join(values[-_COOKIE_LIMIT:]),
+        max_age=_COOKIE_AGE,
+        httponly=True,
+        samesite="lax",
+        secure=BASE_URL.startswith("https"),
+    )
+
+
 
 
 def _ago(moment: datetime) -> str:
@@ -124,6 +152,8 @@ def index(
             "areas": areas.AREAS,
             "species_list": board.SPECIES,
             "attribute": attribute,
+            "watched": set(_cookie_list(request, WATCHED_COOKIE)),
+            "stories": cases[:14],
         },
     )
 
@@ -225,7 +255,10 @@ def create_case(
 
     # Straight to the private page, because that is where the share links, the
     # poster and the attribute check are. Losing that link means losing the case.
-    return RedirectResponse(f"/c/{case.contact_token}", status_code=303)
+    response = RedirectResponse(f"/c/{case.contact_token}", status_code=303)
+    mine = [code for code in _cookie_list(request, MINE_COOKIE) if code != case.code]
+    _remember(response, MINE_COOKIE, mine + [case.code])
+    return response
 
 
 @app.get("/cases/{code}", response_class=HTMLResponse)
@@ -253,6 +286,7 @@ def case_page(
             "sighting_count": len(board.sightings_for(session, case)),
             "attributes": board.attributes_for(session, case, confirmed=True),
             "fields_by_name": {field.name: field for field in fields_for("animal")},
+            "watched": code in _cookie_list(request, WATCHED_COOKIE),
         },
     )
 
@@ -664,4 +698,100 @@ def found_match(
         request,
         "matches.html",
         {"matches": matches, "area": area, "species": species},
+    )
+
+
+@app.post("/cases/{code}/watch", response_class=HTMLResponse)
+def watch_case(
+    request: Request,
+    code: str,
+    session: Session = Depends(get_session),
+):
+    """Tap the heart. A count, nothing else: the board never learns who you are.
+
+    The browser remembers its own tap in a cookie, so the same visitor toggles
+    rather than piling on, and can take it back.
+    """
+    case = board.get_by_code(session, code)
+    if case is None:
+        raise HTTPException(status_code=404, detail="No case with that code")
+
+    watched = _cookie_list(request, WATCHED_COOKIE)
+    if code in watched:
+        watched.remove(code)
+        case.watchers = max(0, (case.watchers or 0) - 1)
+    else:
+        watched.append(code)
+        case.watchers = (case.watchers or 0) + 1
+    session.add(case)
+    session.commit()
+    session.refresh(case)
+
+    response = templates.TemplateResponse(
+        request,
+        "_actions.html",
+        {"case": case, "watched": code in watched},
+    )
+    _remember(response, WATCHED_COOKIE, watched)
+    return response
+
+
+@app.get("/me", response_class=HTMLResponse)
+def me(request: Request, session: Session = Depends(get_session)):
+    """The cases posted from this browser, as a profile.
+
+    Only case codes are kept, so this page shows the public side of each case.
+    Managing one still needs the private link the owner was given.
+    """
+    mine = [case for code in _cookie_list(request, MINE_COOKIE) if (case := board.get_by_code(session, code))]
+    return templates.TemplateResponse(
+        request,
+        "me.html",
+        {"cases": mine, "count": len(mine)},
+    )
+
+
+@app.get("/chats", response_class=HTMLResponse)
+def chats_page(request: Request, error: str = ""):
+    return templates.TemplateResponse(request, "chats.html", {"error": error})
+
+
+@app.post("/chats")
+def chats_open(link: str = Form("")):
+    """Take a private or chat link someone saved and go straight there.
+
+    Only the two shapes this app hands out are accepted, so a pasted URL can
+    never send a visitor to another site.
+    """
+    match = re.search(r"/(c|chat)/([A-Za-z0-9_-]{4,64})", link.strip())
+    if not match:
+        return RedirectResponse("/chats?error=1", status_code=303)
+    return RedirectResponse(f"/{match.group(1)}/{match.group(2)}", status_code=303)
+
+
+@app.get("/c/{token}/sightings/{sighting_id}/photo.jpg")
+def sighting_photo(
+    token: str,
+    sighting_id: int,
+    session: Session = Depends(get_session),
+):
+    """A photo that came with a sighting, for the owner of that case only.
+
+    Sightings arrive with a photo more often than not, and until now the owner
+    was told a photo existed and could not see it. The token is the same private
+    key that opens the owner page, and the sighting must belong to that case.
+    """
+    case = board.get_by_token(session, token)
+    if case is None:
+        raise HTTPException(status_code=404, detail="This private link is not valid")
+    sighting = board.get_sighting(session, case, sighting_id)
+    if sighting is None or not sighting.photo:
+        raise HTTPException(status_code=404, detail="No photo with that sighting")
+    return Response(
+        content=sighting.photo,
+        media_type="image/jpeg",
+        headers={
+            "Cache-Control": "private, max-age=600",
+            "ETag": f'"{_digest(sighting.photo)}"',
+        },
     )

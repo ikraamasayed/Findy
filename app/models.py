@@ -39,6 +39,7 @@ class Case(SQLModel, table=True):
         default=None, sa_column=Column(LargeBinary, nullable=True)
     )
     photo_signature: str = ""   # see app/photos.py
+    watchers: int = 0           # people who tapped "keep an eye out"; a count, no identities
     created_at: datetime = Field(
         default_factory=now, sa_column=Column(DateTime, nullable=False)
     )
