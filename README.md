@@ -1,63 +1,123 @@
 # Findy
 
-Findy is a lost-and-found board for missing pets in Mumbai. Someone who has lost
-a pet posts a photo and the area it was last seen in. Someone who has found one
-uploads a photo and gets the ten cases that look closest, best match first.
+A lost-and-found board for missing pets in Mumbai.
 
-Live: https://findy-shhg.onrender.com
+Someone who has lost a pet posts a photo and the area it was last seen in, and
+gets a short code and a private link. Someone who has found one uploads a photo
+and gets the ten open cases that look closest, best match first. The two sides
+talk through the case itself, without either phone number appearing in the
+conversation.
 
-## What it does
+**Live: https://findy-shhg.onrender.com**
+
+The app runs on Render's free plan, which puts the instance to sleep after
+fifteen minutes with no traffic. The first visit after a quiet spell waits for
+it to wake, which Render puts at fifty seconds or more. An uptime check pings
+`/health` every five minutes, so in practice it stays up.
+
+The honest framing is the one the app itself uses: a photo shortlist is a place
+to start looking, and a person confirms. Nothing here identifies an animal for
+certain.
+
+## What works today
 
 - **Post a case** with a photo, the animal, its colour, the pattern, the area and
-  a description. You get a short code (`BAN-004`) and a private link.
-- **Search the board** in the words people actually use. `safed billi`, `white
-  billu` and `pandhri manjar` all find the same white cat, because a small
-  synonym map turns Hindi, Marathi and Hinglish into one searchable form.
-- **A poster** at two sizes: 1080x1920 for a WhatsApp status, and 2480x3508 (A4
-  at 300 dpi) for a building noticeboard. Both carry a QR code to the case page.
-- **Sightings without an account.** Anyone can say they saw the pet. The owner
-  sees the sighting and the finder's phone number; the public page never does.
-- **A found-photo shortlist.** Upload a photo of a pet you found and get the ten
-  closest open cases, ranked, with a closeness figure.
+  a description. You get a readable code (`BAN-004`) and a private owner link.
+- **The board**, with search in the words people actually use. `safed billi`,
+  `white billu` and `pandhri manjar` all find the same white cat: a small synonym
+  map turns Hindi, Marathi and Hinglish into one searchable form, and the feed
+  filters by animal, area and missing-or-reunited.
+- **A found-photo shortlist.** Upload a photo of a pet you have found and get the
+  ten closest open cases, ranked, with a closeness figure.
 - **Attributes read off the photo**, not just "cat": coat colour, second colour,
-  markings, eye colour, nose colour, ears, body condition, tail, collar. The
-  extractor proposes them, the owner confirms or corrects them on their private
-  page, and only confirmed attributes appear on the public page or in search.
-- **A private owner page** at `/c/<token>` with the share links, the poster, every
-  sighting, and a button to mark the pet reunited.
+  markings, eye colour, nose colour, ears, body condition, tail, collar. A
+  machine proposes them, the owner confirms or corrects each one on the private
+  page, and only confirmed values appear publicly or in search.
+- **Sightings without an account.** Anyone can say they saw the pet, with a photo
+  if they have one. The owner sees the sighting and the finder's phone number;
+  the public page never does.
+- **A chat per case**, between that owner and that finder. Access is by token in
+  both directions and no phone number is rendered in the conversation, so the two
+  people can arrange a handover without either number being on a page.
+- **A poster at two sizes**: 1080x1920 for a WhatsApp status, and 2480x3508 (A4
+  at 300 dpi) for a building noticeboard. Both carry a QR code to the case page.
+- **A private owner page** at `/c/<token>`: the share links, the poster, every
+  sighting, the attribute check, and a button to mark the pet reunited.
+- **Deleting a case**, by the owner, behind a confirmation. It removes the case
+  row, the photo bytes, every attribute, every sighting, the chat threads and
+  every message. Nothing is soft-deleted and nothing is kept in a second table.
+- **Expiry after 120 days**, so a photo of someone's pet does not stay on the
+  internet for ever. The owner sees a warning with the days left in the last
+  fourteen. The purge runs when the app starts and whenever the board is opened,
+  because a free host gives us no cron of our own.
+- **A page for reports** at `/admin?key=...`, which only exists when `ADMIN_KEY`
+  is set in the environment and returns 404 without it. It lists every reported
+  conversation with its messages, and can delete the case behind it.
 
-## Deleting a case, and expiry
+## How it is built, and why
 
-A case does not stay on the internet for ever, because a photo of someone's pet
-and a stranger's phone number are not things to keep after the person has moved
-on.
+- **FastAPI** for the routes, **Jinja2** for the pages, and **HTMX** for the one
+  place that needs live behaviour (the search that updates the feed as you type).
+  HTMX is a single vendored file: there is no build step, no bundler and no
+  `node_modules`, so the whole thing deploys as Python and templates.
+- **SQLModel** for the tables and **Alembic** for the migrations. The models use
+  only portable types, so the same code runs on SQLite locally and PostgreSQL in
+  production.
+- **PostgreSQL on Neon** for the database and **Render** for the app, both on free
+  plans. No card is involved anywhere, which is why the instance sleeps and why
+  the app runs one worker.
+- **Pillow** for photos and **qrcode** for the poster. Both are imported inside
+  the functions that use them, so a health check does not load an image library.
 
-- **The owner can delete their own case** from their private page, behind a
-  confirmation: they type the case code. Deletion removes the case row, the
-  photo bytes, every attribute, every sighting, the chat threads and every
-  message. Nothing is soft-deleted and nothing is kept in a second table.
-- **Cases expire on their own after 120 days.** The owner sees a warning on
-  their private page in the last 14 days, with the number of days left. The
-  purge runs when the app starts and whenever the board is opened, because a
-  free host gives no cron of ours. The window is a judgement call and it is
-  argued in DECISIONS.md.
-- **Reported conversations** are listed on a private page at `/admin?key=...`,
-  which only exists when `ADMIN_KEY` is set in the environment. Without it the
-  path returns 404. The page shows every reported thread with its messages, and
-  can delete the case behind it.
+Photos are stored in the database as JPEG bytes, shrunk on upload to a 900-pixel
+long edge. That keeps a case to one row and one link, and keeps the deploy to a
+single service with no bucket and no credentials.
 
-What is kept after a deletion: nothing. The public link returns 404, the private
-link returns 404, the finder's chat link returns 404, and the photo is gone from
-the database rather than blanked.
+## Run it locally
 
-## What it deliberately does not do
+```bash
+python -m venv .venv
+source .venv/bin/activate          # Windows: .\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+uvicorn app.main:app --reload
+```
 
-- No accounts, no logins. The private link is the credential.
-- No map and no geocoder. Areas are a fixed list of Mumbai neighbourhoods.
-- No video, no speech, no moderation queue, no rate limiting yet. Those are
-  written down as the next stages, not pretended.
-- No automatic matching. Two records are never merged by a machine: the
-  shortlist is a place to start looking, and a person confirms.
+Open `http://127.0.0.1:8000`. With no `DATABASE_URL` set it uses a SQLite file
+next to the code and creates the tables on first start, so there is nothing to
+install or configure first. Against PostgreSQL, run the migration once before
+starting:
+
+```bash
+alembic upgrade head
+```
+
+## Run the tests
+
+```bash
+python -m pytest -q
+```
+
+103 tests. They cover the health endpoint, the normaliser, the poster at both
+sizes, posting and finding a case, the search that maps Hindi words, the privacy
+rules (no phone number, no token and no coordinates on a public page), sightings,
+the photo ranking, deletion and expiry, the chat's access checks, the attribute
+confirmation, and a check that the Alembic migration and the models still
+describe the same tables.
+
+## Deploy
+
+`render.yaml` describes the Render web service: a Python service on the free
+plan, `alembic upgrade head && uvicorn app.main:app` as the start command, and
+`/health` as the health check.
+
+Three environment variables:
+
+- `DATABASE_URL` - the PostgreSQL connection string.
+- `BASE_URL` - the public URL, used inside the poster QR codes and the links.
+- `ADMIN_KEY` - optional. Without it the admin page does not exist.
+
+`NVIDIA_API_KEY` is optional and switches the attribute extractor from local
+colour counting to a vision model. See below.
 
 ## How the photo matching works
 
@@ -68,85 +128,50 @@ per search.
 
 It is honest about what that is. It ranks photos; it does not identify an animal.
 Published cat re-identification work reports 97% accuracy on 69 cats from fixed
-cameras, which is not a phone photo at night in Mumbai. The product claim is
-"the right photo is in the first ten", not "we found your cat".
+cameras, which is not a phone photo at night in Mumbai. The product claim is "the
+right photo is in the first ten", not "we found your cat".
 
 To move it up a level, replace `photos.signature()` with a CLIP or SigLIP image
 embedding. Nothing else changes: the same string goes in the same column and
 `distance()` still ranks.
 
-## How the attributes are read, and what that costs
+## How the attributes are read
 
 `app/attributes.py` is the vocabulary: named fields with a short list of values,
 each marked reliable or uncertain. `app/extract.py` fills them, two ways:
 
-- **The default, and the one running on the live site: `extract_local`.** Pillow
-  only. It counts how much of the photo is each named colour and what the second
-  colour is doing, so it gets coat colour, second colour and "has patches". It
-  runs in milliseconds, needs no key, no network and no memory worth counting,
-  which matters because the free instance is 512 MB in total. It is honest about
-  its own limits: it never proposes eye colour, ear condition or body condition,
-  because a colour count cannot see them.
-- **The one that can: `extract_with_model`.** A vision model over NVIDIA NIM,
-  used only when `NVIDIA_API_KEY` is set. It asks for the same fields as JSON and
-  keeps only values in the vocabulary, so a hallucinated answer is dropped
-  instead of stored. It is off by default because the free tier needs a key.
-
-Why not CLIP zero-shot, which is the obvious free choice: it is the right shape
-(the prompts score the fields directly, no prose to parse) but it is not small
-enough to run beside the app on a 512 MB instance with torch behind it. It is the
-next step the moment the app moves to a bigger box or the inference moves to its
-own service; `extract.py` is one function, so that swap touches nothing else.
+- **The default, and the one running on the live site.** Pillow only. It counts
+  how much of the photo is each named colour and what the second colour is doing,
+  so it gets coat colour, second colour and "has patches". It runs in
+  milliseconds, needs no key and no memory worth counting, which matters because
+  the free instance is 512 MB in total. It never proposes eye colour, ear
+  condition or body condition, because a colour count cannot see them.
+- **The one that can.** A vision model over NVIDIA NIM, used only when
+  `NVIDIA_API_KEY` is set. It asks for the same fields as JSON and keeps only
+  values in the vocabulary, so a hallucinated answer is dropped instead of
+  stored.
 
 Whichever one runs, the rule is the same and it is the point: **a machine never
 writes an attribute into the database as truth.** It writes a proposal with a
-confidence and its source. The owner confirms, corrects or clears each field on
-their private page, and only a confirmed row is public or searchable. That is why
-the schema marks chipped ears and body condition as unreliable: those are the
-ones a photo hides, so the page says "this is the kind of detail a photo often
-hides" next to them.
+confidence and its source. The owner confirms, corrects or clears each field, and
+only a confirmed row is public or searchable.
 
-## Run it locally
+## What it does not do
 
-```powershell
-py -3.11 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
-uvicorn app.main:app --reload
-```
-
-Open `http://127.0.0.1:8000`. With no `DATABASE_URL` set it uses a SQLite file
-next to the code, so there is nothing to install or configure first.
-
-## Run the tests
-
-```powershell
-python -m pytest -q
-```
-
-64 tests. They cover the health endpoint, the normaliser, the poster at both
-sizes, posting and finding a case, the search that maps Hindi words, the privacy
-rules (no phone number, no token and no coordinates on a public page), sightings,
-the photo ranking, and a check that the Alembic migration and the models still
-describe the same tables.
-
-## Deploy
-
-PostgreSQL in production, SQLite locally and in the tests. Same code, because the
-models use only portable types.
-
-```bash
-pip install -r requirements.txt
-alembic upgrade head
-uvicorn app.main:app --host 0.0.0.0 --port $PORT
-```
-
-Two environment variables:
-
-- `DATABASE_URL` - the PostgreSQL connection string.
-- `BASE_URL` - the public URL, used inside the poster QR codes.
-
-`render.yaml` describes the Render web service this runs on (free plan, no card).
+- **No accounts and no logins.** The private link is the credential. Lose it and
+  you lose the private page; the public page still works.
+- **No notifications.** Nothing emails or texts anyone. The owner checks their
+  page, and the finder keeps their chat link.
+- **The matching is a fingerprint, not a model**, and the extractor is colour
+  counting. Both are explained above, including what would replace them.
+- **No map and no geocoder.** Areas are a fixed list of Mumbai neighbourhoods.
+- **No moderation queue, no rate limiting, no video.** Written down as the next
+  stages in `DECISIONS.md`, not pretended here.
+- **One worker.** The free instance runs a single uvicorn worker, so one slow
+  request delays the others. Rendering a poster is the slowest thing the app
+  does.
+- **No automatic merging.** Two records are never joined by a machine. The
+  shortlist is a place to start looking and a person confirms.
 
 ## Layout
 
@@ -158,16 +183,22 @@ app/
   photos.py    shrink a photo, fingerprint it, compare two fingerprints
   poster.py    the WhatsApp and A4 poster with a QR code
   normalise.py Hindi/Marathi/Hinglish words to one searchable form
-  identify.py  optional: ask an LLM for attributes when a key is configured
+  attributes.py the attribute vocabulary, and which fields a photo can be trusted on
+  extract.py   propose attributes from a photo (colour counting, or a vision model)
+  chat.py      the per-case conversation
   areas.py     the fixed list of Mumbai areas
   clock.py     store UTC, accept IST from the form, show relative times
   db.py        the database connection
   config.py    settings from the environment
-alembic/       the migration
+alembic/       the migrations
 templates/     the pages (Jinja2, with HTMX for the live search)
 static/        one stylesheet, one vendored htmx.min.js
 tests/         the test suite
 ```
 
-See [DECISIONS.md](DECISIONS.md) for why each of those choices was made, and
-what was rejected.
+## Why it is shaped this way
+
+Every choice above has an argument behind it, including the ones that were
+rejected: why a token instead of an account, why 120 days, why a colour count
+instead of CLIP, why the attribute confirmation exists at all. They are written
+down in [DECISIONS.md](DECISIONS.md).
