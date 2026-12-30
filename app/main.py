@@ -11,6 +11,7 @@ Pages:
   /found                  upload a photo of a pet you found, get a shortlist
 """
 
+import hashlib
 from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
@@ -23,8 +24,15 @@ from PIL import UnidentifiedImageError
 from sqlmodel import Session
 
 from app import areas, attribute_models, board, chat, chat_models, clock, extract, photos  # noqa: F401
-from app.config import ADMIN_KEY, BASE_URL, EXPIRY_WARNING_DAYS, PHOTO_MAX_BYTES, PROJECT_DIR
-from app.db import create_db_and_tables, engine, get_session
+from app.config import (
+    ADMIN_KEY,
+    BASE_URL,
+    DATABASE_URL,
+    EXPIRY_WARNING_DAYS,
+    PHOTO_MAX_BYTES,
+    PROJECT_DIR,
+)
+from app.db import create_db_and_tables, get_session
 from app.attributes import fields_for
 from app.models import Case
 from app.poster import SIZES, render_poster
@@ -32,17 +40,17 @@ from app.poster import SIZES, render_poster
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    """Local convenience: create the tables if they are missing.
+    """Start answering immediately. Nothing here touches the database.
 
-    The deployed service runs `alembic upgrade head` before it starts, so on
-    the live site this does nothing. It exists so a fresh clone runs with one
-    command and no migration step.
+    uvicorn does not accept a connection until this yields, so any query in
+    here is time a visitor spends waiting behind a database that may itself be
+    waking up. On a free host that is the difference between "starting" and an
+    error page. Tables come from `alembic upgrade head` in the start command;
+    only the local SQLite file is created here, which is a file operation and
+    not a network call.
     """
-    create_db_and_tables()
-    # A free host has no cron we control, so expiry runs when the app starts and
-    # when someone opens the board. Both are cheap: one indexed comparison.
-    with Session(engine) as session:
-        board.purge_expired(session)
+    if DATABASE_URL.startswith("sqlite"):
+        create_db_and_tables()
     yield
 
 
@@ -100,7 +108,7 @@ def index(
     attribute: str = "",
     session: Session = Depends(get_session),
 ):
-    board.purge_expired(session)
+    board.maybe_purge(session)
     cases = board.search_cases(
         session, q=q, species=species, area=area, status=status, attribute=attribute
     )
@@ -244,17 +252,45 @@ def case_page(
     )
 
 
+_POSTER_CACHE: dict[tuple, bytes] = {}
+_POSTER_CACHE_LIMIT = 16
+
+
+def _digest(data: bytes) -> str:
+    return hashlib.sha1(data).hexdigest()[:20]
+
+
+def _remember_poster(key: tuple, png: bytes) -> None:
+    """Keep a rendered poster in memory. A free instance has one worker and a
+    shared CPU; re-rendering 1.4 MB of PNG for every visit costs ten seconds
+    that every other request then waits behind."""
+    if len(_POSTER_CACHE) >= _POSTER_CACHE_LIMIT:
+        _POSTER_CACHE.clear()
+    _POSTER_CACHE[key] = png
+
+
 @app.get("/cases/{code}/photo.jpg")
 def case_photo(code: str, session: Session = Depends(get_session)):
     case = board.get_by_code(session, code)
     if case is None or not case.photo:
         raise HTTPException(status_code=404, detail="No photo")
-    return Response(content=case.photo, media_type="image/jpeg")
+    # A case photo is written once, at posting, and never replaced, so a browser
+    # can keep it forever. Without this header the feed re-downloaded every
+    # photo on every visit: five files, about 600 KB, on a phone.
+    return Response(
+        content=case.photo,
+        media_type="image/jpeg",
+        headers={
+            "Cache-Control": "public, max-age=31536000, immutable",
+            "ETag": f'"{_digest(case.photo)}"',
+        },
+    )
 
 
 @app.get("/cases/{code}/poster.png")
 def case_poster(
     code: str,
+    request: Request,
     size: str = "whatsapp",
     session: Session = Depends(get_session),
 ):
@@ -263,21 +299,37 @@ def case_poster(
         raise HTTPException(status_code=404, detail="No case with that code")
     if size not in SIZES:
         raise HTTPException(status_code=400, detail="Unknown poster size")
-    png = render_poster(
-        name=case.name,
-        area=case.area,
-        case_code=case.code,
-        case_url=f"{BASE_URL}/cases/{case.code}",
-        photo_bytes=case.photo,
-        size=size,
+
+    key = (
+        case.code,
+        size,
+        case.name,
+        case.area,
+        _digest(case.photo or b""),
     )
-    return Response(
-        content=png,
-        media_type="image/png",
-        headers={
-            "Content-Disposition": f'inline; filename="findy-{case.code}-{size}.png"'
-        },
-    )
+    etag = f'"{_digest(repr(key).encode())}"'
+    headers = {
+        "Content-Disposition": f'inline; filename="findy-{case.code}-{size}.png"',
+        # Ten minutes, not a year: the owner can rename a case, and the poster
+        # carries the name. After that the browser revalidates and gets a 304.
+        "Cache-Control": "public, max-age=600",
+        "ETag": etag,
+    }
+    if request.headers.get("if-none-match") == etag:
+        return Response(status_code=304, headers=headers)
+
+    png = _POSTER_CACHE.get(key)
+    if png is None:
+        png = render_poster(
+            name=case.name,
+            area=case.area,
+            case_code=case.code,
+            case_url=f"{BASE_URL}/cases/{case.code}",
+            photo_bytes=case.photo,
+            size=size,
+        )
+        _remember_poster(key, png)
+    return Response(content=png, media_type="image/png", headers=headers)
 
 
 @app.post("/cases/{code}/sightings")

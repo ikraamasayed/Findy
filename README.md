@@ -26,6 +26,22 @@ Live: https://findy-shhg.onrender.com
 - **A private owner page** at `/c/<token>` with the share links, the poster, every
   sighting, and a button to mark the pet reunited.
 
+## The first visit after a quiet spell
+
+The free Render instance sleeps after 15 minutes with no traffic. The first
+visit after that waits for the container to boot, which is Render's own cost and
+typically 30 to 60 seconds; nothing inside this app can remove it.
+
+What the app can do is not add to it, and it no longer does. The startup hook
+touches no database, so uvicorn starts accepting connections immediately, and
+`/health` answers without opening a connection to Postgres. The expiry sweep,
+which used to run at startup, now runs on the first board view after half an
+hour, wrapped so a slow database can never turn a page into a 500.
+
+If a visitor does arrive during the boot, Render holds the request until the
+instance is ready. A free uptime monitor on `/health` every five minutes keeps
+the instance from sleeping at all, which is the only real fix at zero budget.
+
 ## Deleting a case, and expiry
 
 A case does not stay on the internet for ever, because a photo of someone's pet

@@ -15,15 +15,20 @@ person can look at the top ten. See DECISIONS.md for the honest accuracy.
 
 from io import BytesIO
 
-from PIL import Image, ImageOps
-
 from app.config import PHOTO_MAX_SIDE
 
 BUCKETS = 3  # 3 levels of red x green x blue = 27 buckets
 
 
-def _open(photo_bytes: bytes) -> Image.Image:
-    """Open a photo, apply the camera's EXIF rotation, and drop transparency."""
+def _open(photo_bytes: bytes):
+    """Open a photo, apply the camera's EXIF rotation, and drop transparency.
+
+    Pillow is imported here rather than at the top of the module: it takes a
+    few hundred milliseconds to import, and the first request after a cold
+    start should not pay for a library it may not need.
+    """
+    from PIL import Image, ImageOps
+
     image = Image.open(BytesIO(photo_bytes))
     image = ImageOps.exif_transpose(image)  # a phone photo taken sideways
     if image.mode in ("RGBA", "LA", "P"):
@@ -41,6 +46,8 @@ def shrink(photo_bytes: bytes) -> bytes:
     in the database sensible. Raises PIL.UnidentifiedImageError if the bytes
     are not an image, so callers can reject the upload.
     """
+    from PIL import Image
+
     image = _open(photo_bytes)
     image.thumbnail((PHOTO_MAX_SIDE, PHOTO_MAX_SIDE), Image.LANCZOS)
     out = BytesIO()
@@ -48,8 +55,10 @@ def shrink(photo_bytes: bytes) -> bytes:
     return out.getvalue()
 
 
-def _difference_hash(image: Image.Image) -> int:
+def _difference_hash(image) -> int:
     """64 bits: for each of 8x8 neighbours, is the left pixel brighter?"""
+    from PIL import Image
+
     small = image.convert("L").resize((9, 8), Image.LANCZOS)
     pixels = list(small.getdata())
     bits = 0
@@ -61,8 +70,10 @@ def _difference_hash(image: Image.Image) -> int:
     return bits
 
 
-def _colour_histogram(image: Image.Image) -> list[float]:
+def _colour_histogram(image) -> list[float]:
     """27 fractions that add up to 1: how much of the photo is each colour."""
+    from PIL import Image
+
     small = image.resize((64, 64), Image.LANCZOS)
     counts = [0] * (BUCKETS ** 3)
     for r, g, b in small.getdata():

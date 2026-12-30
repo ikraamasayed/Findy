@@ -21,8 +21,6 @@ import os
 import urllib.request
 from io import BytesIO
 
-from PIL import Image
-
 from app.attributes import ANIMAL_FIELDS, Proposal, clean_value
 
 # Named colours, as the middle of each range we will recognise. The order
@@ -54,6 +52,8 @@ def _named_colour(rgb: tuple[int, int, int]) -> str:
 
 def _colour_shares(photo_bytes: bytes) -> dict[str, float]:
     """What fraction of the photo is each named colour."""
+    from PIL import Image
+
     image = Image.open(BytesIO(photo_bytes)).convert("RGB")
     image.thumbnail((96, 96), Image.LANCZOS)
     counts = {name: 0 for name in PALETTE}
