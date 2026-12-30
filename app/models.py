@@ -65,3 +65,14 @@ class Sighting(SQLModel, table=True):
     created_at: datetime = Field(
         default_factory=now, sa_column=Column(DateTime, nullable=False)
     )
+
+
+class CodeCounter(SQLModel, table=True):
+    """The highest case number ever issued in one area.
+
+    It exists so a code is never handed out twice: see `board.next_code`. A row
+    per area, one integer, and it only ever goes up.
+    """
+
+    area: str = Field(primary_key=True)
+    last_number: int = 0

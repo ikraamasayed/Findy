@@ -17,13 +17,16 @@ from app.config import EXPIRY_DAYS, EXPIRY_WARNING_DAYS, MATCH_DAYS
 # the first board view after this many minutes. Module state is fine: one
 # process, one instance, and a missed sweep only means an old row lives a few
 # minutes longer.
-_PURGE_EVERY_MINUTES = 30
-_last_purge: datetime | None = None
 from app.attribute_models import CaseAttribute
 from app.chat_models import ChatMessage, ChatThread
 from app.attributes import Proposal, clean_value, fields_for
-from app.models import Case, Sighting
+from app.models import Case, CodeCounter, Sighting
 from app.normalise import normalise_case, query_terms
+
+# The expiry sweep is housekeeping, not a request the visitor asked for. It runs
+# on the board view at most this often per process, and it never raises.
+_PURGE_EVERY_MINUTES = 30
+_last_purge: datetime | None = None
 
 SPECIES = ["cat", "dog", "rabbit", "parrot", "other"]
 COLOURS = ["white", "black", "brown", "orange", "grey", "golden", "mixed"]
@@ -42,14 +45,33 @@ def _searchable(normalised: str) -> str:
 
 
 def next_code(session: Session, area: str) -> str:
-    """The next readable code for an area: BAN-001, BAN-002, ..."""
+    """The next readable code for an area: BAN-001, BAN-002, ...
+
+    A number is never given out twice, even after the case that held it is
+    deleted. Counting the codes that exist would hand BAN-002 to a new case as
+    soon as the old BAN-002 was deleted, and a code is printed on posters, sent
+    over WhatsApp and encoded in a QR: a reused code would send someone looking
+    for one pet to the photo of another. The counter lives in its own row, so
+    deleting a case cannot lower it.
+    """
     prefix = areas.code_for(area)
-    count = len(session.exec(select(Case).where(Case.code.startswith(prefix))).all())
-    while True:
-        count += 1
-        code = f"{prefix}-{count:03d}"
-        if not session.exec(select(Case).where(Case.code == code)).first():
-            return code
+    counter = session.get(CodeCounter, area)
+    if counter is None:
+        # First run against a board that already has cases: start above the
+        # highest number ever used in this area, so nothing existing collides.
+        used = session.exec(select(Case.code).where(Case.code.startswith(f"{prefix}-"))).all()
+        highest = max((_code_number(code) for code in used), default=0)
+        counter = CodeCounter(area=area, last_number=highest)
+    counter.last_number += 1
+    session.add(counter)
+    session.flush()
+    return f"{prefix}-{counter.last_number:03d}"
+
+
+def _code_number(code: str) -> int:
+    """The number at the end of BAN-004, or 0 if it is not a number."""
+    tail = code.rsplit("-", 1)[-1]
+    return int(tail) if tail.isdigit() else 0
 
 
 def create_case(
