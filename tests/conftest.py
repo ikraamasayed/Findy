@@ -13,6 +13,9 @@ _DB_PATH = Path(tempfile.mkdtemp()) / "findy-test.db"
 os.environ["DATABASE_URL"] = f"sqlite:///{_DB_PATH}"
 os.environ["BASE_URL"] = "http://testserver"
 os.environ["ADMIN_KEY"] = "test-admin-key"
+# The POST limit would fire part-way through the suite; tests/test_rate_limit.py
+# turns it on with its own small limit.
+os.environ["POST_LIMIT_PER_MINUTE"] = "0"
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
