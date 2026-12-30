@@ -1,0 +1,19 @@
+{% from "_icons.html" import icon %}
+{# The action row under a photo: keep an eye out, say what you saw, share. #}
+<div class="post-actions" id="actions-{{ case.code }}">
+  <form class="act-form" action="/cases/{{ case.code }}/watch" method="post"
+        hx-post="/cases/{{ case.code }}/watch"
+        hx-target="#actions-{{ case.code }}" hx-swap="outerHTML">
+    <button class="act {% if watched %}on{% endif %}" type="submit"
+            aria-pressed="{{ 'true' if watched else 'false' }}"
+            aria-label="Keep an eye out for {{ case.name }}" title="Keep an eye out">
+      {{ icon("heart") }}<span class="act-n">{{ case.watchers or 0 }}</span>
+    </button>
+  </form>
+  <a class="act" href="/cases/{{ case.code }}#sighting"
+     aria-label="Say what you saw" title="Say what you saw">{{ icon("comment") }}</a>
+  <button class="act" type="button" data-share="/cases/{{ case.code }}"
+          data-share-title="{{ case.name }} - Findy" title="Share this case">
+    {{ icon("share") }}<span class="act-note"></span>
+  </button>
+</div>

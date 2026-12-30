@@ -27,6 +27,8 @@
     {% endif %}
   </div>
 
+  {% include "_actions.html" %}
+
   <div class="case-body">
     <p class="tag {% if case.status == 'reunited' %}done{% endif %}">
       {{ "Reunited" if case.status == "reunited" else "Still missing" }}
@@ -56,7 +58,7 @@
   </div>
 </article>
 
-<section class="sighting">
+<section class="sighting" id="sighting">
   <h2>Did you see {{ case.name }}?</h2>
   <p class="hint">No account needed. Send this and you get a private chat with the owner:
      neither phone number is shown in it.</p>

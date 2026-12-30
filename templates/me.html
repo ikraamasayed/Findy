@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}Your cases - Findy{% endblock %}
+{% block meta %}<meta name="robots" content="noindex">{% endblock %}
+
+{% block body %}
+<section class="profile">
+  <span class="avatar big">
+    {% if cases and cases[-1].photo %}<img src="/cases/{{ cases[-1].code }}/photo.jpg" alt="">
+    {% else %}{{ (cases[-1].name[0] | upper) if cases else "F" }}{% endif %}
+  </span>
+  <div class="profile-id">
+    <h1>Your cases</h1>
+    <p class="meta small">Posted from this browser</p>
+  </div>
+  <ul class="stats">
+    <li><strong>{{ count }}</strong><span>case{{ "" if count == 1 else "s" }}</span></li>
+  </ul>
+</section>
+
+{% if cases %}
+  <div class="tilegrid">
+    {% for case in cases %}
+    <a class="tile" href="/cases/{{ case.code }}">
+      {% if case.photo %}<img src="/cases/{{ case.code }}/photo.jpg" alt="{{ case.name }}" loading="lazy">
+      {% else %}<span class="tile-text">{{ case.name }}</span>{% endif %}
+      <span class="tile-label">{{ case.name }} &middot; {{ case.code }}</span>
+    </a>
+    {% endfor %}
+  </div>
+  <div class="panel">
+    <h2>Managing a case</h2>
+    <p class="hint">This list lives in this browser only, and it holds the public side of each
+       case. To delete a case, mark them found, or answer messages, open the private link you
+       were given when you posted. If you lost it, the case code still works on the public page:
+       anyone who saved the private link can pass it back to you.</p>
+    <div class="actions">
+      <a class="button" href="/cases/new">Post another case</a>
+      <a class="button quiet" href="/chats">Open a private or chat link</a>
+    </div>
+  </div>
+{% else %}
+  <p class="empty">No cases on this browser yet. Post one and it will appear here.</p>
+  <div class="actions">
+    <a class="button" href="/cases/new">Report a missing pet</a>
+    <a class="button quiet" href="/">Back to the board</a>
+  </div>
+{% endif %}
+{% endblock %}

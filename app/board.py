@@ -185,6 +185,14 @@ def add_sighting(
     return sighting
 
 
+def get_sighting(session: Session, case: Case, sighting_id: int) -> Sighting | None:
+    """One sighting, but only if it belongs to this case."""
+    sighting = session.get(Sighting, sighting_id)
+    if sighting is None or sighting.case_id != case.id:
+        return None
+    return sighting
+
+
 def sightings_for(session: Session, case: Case) -> list[Sighting]:
     statement = (
         select(Sighting)
