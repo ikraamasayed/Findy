@@ -274,14 +274,19 @@ def case_photo(code: str, session: Session = Depends(get_session)):
     case = board.get_by_code(session, code)
     if case is None or not case.photo:
         raise HTTPException(status_code=404, detail="No photo")
-    # A case photo is written once, at posting, and never replaced, so a browser
-    # can keep it forever. Without this header the feed re-downloaded every
+    # A case photo is written once, at posting, and never replaced, and a case
+    # code is never reused (see board.next_code), so the photo behind a code is
+    # the same photo for ever. Without this header the feed re-downloaded every
     # photo on every visit: five files, about 600 KB, on a phone.
+    #
+    # Thirty days rather than a year: long enough that a repeat visit downloads
+    # nothing, short enough that a mistake in the invariant above cannot show a
+    # stranger's pet for a year.
     return Response(
         content=case.photo,
         media_type="image/jpeg",
         headers={
-            "Cache-Control": "public, max-age=31536000, immutable",
+            "Cache-Control": "public, max-age=2592000, immutable",
             "ETag": f'"{_digest(case.photo)}"',
         },
     )
