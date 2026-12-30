@@ -60,3 +60,10 @@ def test_unknown_code_and_token_are_not_found(client):
 def test_the_board_never_shows_a_phone_number(client):
     post_case(client)
     assert "9876543210" not in client.get("/").text
+
+
+def test_the_sighting_form_says_the_owner_will_see_the_phone(client):
+    """A finder types their number; the page must say who can see it."""
+    case = _case_with_private_details()
+    page = client.get(f"/cases/{case.code}")
+    assert "The owner can see this number" in page.text
