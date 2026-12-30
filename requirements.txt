@@ -7,6 +7,7 @@ python-multipart
 python-dotenv
 psycopg[binary]
 pillow
+indic-transliteration==2.7.6
 qrcode
 pytest
 httpx
