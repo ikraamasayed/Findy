@@ -1,10 +1,38 @@
 """Photo fingerprints: the same animal scores close, a different one scores far."""
 
+import struct
+import zlib
 from io import BytesIO
 
+import pytest
 from PIL import Image, ImageDraw
 
 from app import photos
+
+
+def _png_claiming(width: int, height: int) -> bytes:
+    """A 57-byte PNG that claims to be huge: a real header and no pixels.
+
+    This is the shape of the problem the size check exists for. A small upload
+    that decodes to gigabytes would take the process down while decoding it, so
+    nothing here may be decoded.
+    """
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return (
+            struct.pack(">I", len(data))
+            + kind
+            + data
+            + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+        )
+
+    header = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", header)
+        + chunk(b"IDAT", b"")
+        + chunk(b"IEND", b"")
+    )
 
 
 def _cat_like(shade: int = 250) -> bytes:
@@ -68,3 +96,20 @@ def test_a_sideways_phone_photo_is_turned_the_right_way_up():
     image.save(buffer, format="JPEG", exif=exif)
     turned = Image.open(BytesIO(photos.shrink(buffer.getvalue())))
     assert turned.size == (200, 400)
+
+
+def test_an_image_with_too_many_pixels_is_refused_before_it_is_decoded():
+    """9000 x 9000 is 81 megapixels: under Pillow's own bomb limit, over ours."""
+    with pytest.raises(photos.PhotoTooLarge):
+        photos.shrink(_png_claiming(9000, 9000))
+
+
+def test_an_image_past_pillows_bomb_limit_is_refused_cleanly_too():
+    with pytest.raises(photos.PhotoTooLarge):
+        photos.shrink(_png_claiming(30000, 30000))
+
+
+def test_the_message_tells_the_person_what_to_do():
+    with pytest.raises(photos.PhotoTooLarge) as refused:
+        photos.shrink(_png_claiming(9000, 9000))
+    assert "smaller version" in str(refused.value)
