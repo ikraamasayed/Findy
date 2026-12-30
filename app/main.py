@@ -235,6 +235,11 @@ def case_page(
     posted: str = "",
     session: Session = Depends(get_session),
 ):
+    # A poster QR or a WhatsApp link lands here without the board being opened,
+    # and expiry is a promise, so the sweep runs here too, before the lookup so
+    # a case that has just expired is already gone. It is rate-limited to once
+    # every half hour per process, so most visits pay a comparison.
+    board.maybe_purge(session)
     case = board.get_by_code(session, code)
     if case is None:
         raise HTTPException(status_code=404, detail="No case with that code")
@@ -631,6 +636,7 @@ def found_match(
     session: Session = Depends(get_session),
 ):
     """Upload a photo of a pet you found and get the ten closest open cases."""
+    board.maybe_purge(session)
     problem = ""
     matches: list[tuple[float, Case]] = []
     try:

@@ -157,6 +157,20 @@ def test_the_sweep_is_rate_limited_so_it_cannot_slow_every_page(client):
     assert client.get(f"/cases/{second.code}").status_code == 200
 
 
+def test_an_expired_case_goes_even_if_nobody_opens_the_board(client):
+    """A poster QR lands on the case page, not the board.
+
+    The sweep moved off startup, so the case page has to run it too: otherwise
+    a case past its 120 days stays reachable for as long as nobody opens the
+    board, and expiry is a privacy promise rather than a hint.
+    """
+    post_case(client)
+    _age_case(EXPIRY_DAYS + 1)
+    board._last_purge = None
+
+    assert client.get("/cases/BAN-001").status_code == 404
+
+
 def test_a_case_inside_the_window_is_left_alone(client):
     _owner_token(client)
     _age_case(EXPIRY_DAYS - 30)
