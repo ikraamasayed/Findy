@@ -124,5 +124,8 @@ def render_poster(
     )
 
     out = BytesIO()
-    canvas.save(out, format="PNG", optimize=True)
+    # optimize=True costs about 0.9s of CPU here against 0.3s at the default
+    # compress level, for 3% smaller bytes: on the free instance's shared CPU
+    # that is most of the ten seconds a poster used to take.
+    canvas.save(out, format="PNG", compress_level=6)
     return out.getvalue()
