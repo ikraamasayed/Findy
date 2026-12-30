@@ -11,19 +11,42 @@ Pages:
   /found                  upload a photo of a pet you found, get a shortlist
 """
 
+import hmac
 from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, Form, HTTPException, Request, UploadFile
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.responses import (
+    HTMLResponse,
+    PlainTextResponse,
+    RedirectResponse,
+    Response,
+)
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from PIL import UnidentifiedImageError
 from sqlmodel import Session
 
-from app import areas, attribute_models, board, chat, chat_models, clock, extract, photos  # noqa: F401
-from app.config import ADMIN_KEY, BASE_URL, EXPIRY_WARNING_DAYS, PHOTO_MAX_BYTES, PROJECT_DIR
+from app import (  # noqa: F401
+    areas,
+    attribute_models,
+    board,
+    chat,
+    chat_models,
+    clock,
+    extract,
+    photos,
+    ratelimit,
+)
+from app.config import (
+    ADMIN_KEY,
+    BASE_URL,
+    EXPIRY_WARNING_DAYS,
+    PHOTO_MAX_BYTES,
+    POST_LIMIT_PER_MINUTE,
+    PROJECT_DIR,
+)
 from app.db import create_db_and_tables, engine, get_session
 from app.attributes import fields_for
 from app.models import Case
@@ -47,6 +70,24 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title="Findy", version="1.0.0", lifespan=lifespan)
+
+# One free instance, one process, so an in-memory limit is enough to stop a
+# script filling the board or the chat. See app/ratelimit.py for what it is not.
+POST_LIMIT = ratelimit.RateLimit(POST_LIMIT_PER_MINUTE)
+
+
+@app.middleware("http")
+async def limit_posts(request: Request, call_next):
+    """Refuse a burst of POSTs from one address before reading any of them."""
+    if request.method == "POST":
+        address = request.client.host if request.client else "unknown"
+        if not POST_LIMIT.allow(address):
+            return PlainTextResponse(
+                "Too many attempts from this connection. "
+                "Please wait a minute and try again.",
+                status_code=429,
+            )
+    return await call_next(request)
 
 STATIC_DIR = PROJECT_DIR / "static"
 STATIC_DIR.mkdir(exist_ok=True)
@@ -510,18 +551,54 @@ def owner_delete(
     return templates.TemplateResponse(request=request, name="deleted.html", context={})
 
 
-def _admin_allowed(key: str) -> bool:
-    return bool(ADMIN_KEY) and key == ADMIN_KEY
+ADMIN_COOKIE = "findy_admin"
+
+
+def _key_matches(key: str) -> bool:
+    """Compare in constant time, so a wrong key gives nothing away by timing."""
+    return bool(ADMIN_KEY) and hmac.compare_digest(key, ADMIN_KEY)
+
+
+def _admin_signed_in(request: Request) -> bool:
+    """The key arrives in a cookie, never in the URL.
+
+    A key in a query string ends up in the browser history, in the host's access
+    log, and in any link somebody copies out of the address bar. The cookie is
+    HttpOnly and scoped to /admin, so a script on the page cannot read it and the
+    rest of the site never receives it.
+    """
+    return _key_matches(request.cookies.get(ADMIN_COOKIE, ""))
+
+
+@app.get("/admin/login", response_class=HTMLResponse)
+def admin_login_form(request: Request):
+    """The one place the key is typed. 404 when no key is configured."""
+    if not ADMIN_KEY:
+        raise HTTPException(status_code=404, detail="Not found")
+    return templates.TemplateResponse(request, "admin_login.html", {"error": ""})
+
+
+@app.post("/admin/login")
+def admin_login(key: str = Form("")):
+    if not _key_matches(key):
+        raise HTTPException(status_code=404, detail="Not found")
+    response = RedirectResponse("/admin", status_code=303)
+    response.set_cookie(
+        ADMIN_COOKIE,
+        ADMIN_KEY,
+        max_age=8 * 60 * 60,
+        httponly=True,
+        samesite="lax",
+        secure=BASE_URL.startswith("https"),
+        path="/admin",
+    )
+    return response
 
 
 @app.get("/admin", response_class=HTMLResponse)
-def admin(
-    request: Request,
-    key: str = "",
-    session: Session = Depends(get_session),
-):
-    """A private page for reported conversations. 404 unless the key matches."""
-    if not _admin_allowed(key):
+def admin(request: Request, session: Session = Depends(get_session)):
+    """A private page for reported conversations. 404 unless signed in."""
+    if not _admin_signed_in(request):
         raise HTTPException(status_code=404, detail="Not found")
     reported = chat.reported_threads(session)
     rows = []
@@ -534,26 +611,22 @@ def admin(
                 "messages": chat.messages_for(session, thread),
             }
         )
-    return templates.TemplateResponse(
-        request,
-        "admin.html",
-        {"rows": rows, "key": key},
-    )
+    return templates.TemplateResponse(request, "admin.html", {"rows": rows})
 
 
 @app.post("/admin/delete/{code}")
 def admin_delete(
+    request: Request,
     code: str,
-    key: str = Form(""),
     session: Session = Depends(get_session),
 ):
-    if not _admin_allowed(key):
+    if not _admin_signed_in(request):
         raise HTTPException(status_code=404, detail="Not found")
     case = board.get_by_code(session, code)
     if case is None:
         raise HTTPException(status_code=404, detail="No case with that code")
     board.delete_case(session, case)
-    return RedirectResponse(f"/admin?key={key}", status_code=303)
+    return RedirectResponse("/admin", status_code=303)
 
 
 @app.get("/found", response_class=HTMLResponse)
